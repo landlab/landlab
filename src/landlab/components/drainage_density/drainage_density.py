@@ -320,7 +320,7 @@ class DrainageDensity(Component):
                 )
             if grid.number_of_nodes != len(channel__mask):
                 raise ValueError(
-                    "Length of channel mask is not equal to " "number of grid nodes"
+                    "Length of channel mask is not equal to number of grid nodes"
                 )
 
             if "channel__mask" in grid.at_node:

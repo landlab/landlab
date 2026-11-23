@@ -242,7 +242,7 @@ def imshow_grid_at_cell(grid, values, **kwds):
 
     if values_at_cell.size != grid.number_of_cells:
         raise ValueError(
-            "number of values must match number of cells or " "number of nodes"
+            "number of values must match number of cells or number of nodes"
         )
 
     values_at_node = np.ma.masked_array(grid.empty(at="node"))

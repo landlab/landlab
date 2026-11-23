@@ -239,7 +239,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
     def __setstate__(self, state_dict):
         """Set state for of RasterModelGrid from pickled state_dict."""
         if state_dict["type"] != "RasterModelGrid":
-            assert TypeError("Saved model instance not of " "RasterModelGrid type.")
+            assert TypeError("Saved model instance not of RasterModelGrid type.")
 
         xy_spacing = state_dict["xy_spacing"]
         shape = state_dict["shape"]
@@ -960,7 +960,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
                     )
                 else:
                     raise TypeError(
-                        "'value' must be of size nnodes or number of nodes " "to set!"
+                        "'value' must be of size nnodes or number of nodes to set"
                     )
         else:
             try:
