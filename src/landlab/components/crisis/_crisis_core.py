@@ -170,13 +170,7 @@ def read_ascii_header(file_path):
     if hasattr(file_path, "read"):
         file_path.seek(0)
     with (
-<<<<<<< Updated upstream
-        open(file_path)
-        if not hasattr(file_path, "read")
-        else nullcontext(file_path)
-=======
         open(file_path) if not hasattr(file_path, "read") else nullcontext(file_path)
->>>>>>> Stashed changes
     ) as f:
         for line in f:
             parts = line.split()
@@ -1606,11 +1600,7 @@ def _find_triggering_cells_vectorized(
                 + 2.76 * ln_Sa
             )
         else:
-<<<<<<< Updated upstream
-            PX = (
-=======
             PX = (  # noqa: F841
->>>>>>> Stashed changes
                 -3.40
                 - 4.95 * ln_ac
                 - 0.30 * ln_ac**2
@@ -2062,13 +2052,9 @@ def _save_individual_excel(state, output_dir, grid_shape, steady_state=False):
         return
 
     path = Path(output_dir) / "Individual_landslides_with_time.xlsx"
+
     with pd.ExcelWriter(str(path), engine="openpyxl") as writer:
-<<<<<<< Updated upstream
-        kw = dict(index=False, header=True, na_rep="")
-=======
-        # kw = dict(index=False, header=True, na_rep="")
         kw = {"index": False, "header": True, "na_rep": ""}
->>>>>>> Stashed changes
         # ── Current (new-at-this-timestep) landslide data ─────────────────────
         to_df("Individual_Current_triggering_linear_indices_with_time").to_excel(
             writer, sheet_name="Triggering_Cells_Current", **kw
@@ -2145,13 +2131,9 @@ def _save_summary_excel(state, output_dir, steady_state=False):
     ['Total_landslides_with_time.xlsx']
     >>> summary = pd.read_excel(os.path.join(outdir, "Total_landslides_with_time.xlsx"))
     >>> list(summary.columns)
-<<<<<<< Updated upstream
-    ['Time', 'Current Number of Landslides', 'Current Total Area (m^2)', 'Current Total Volume (m^3)', 'Cumulative Number of Landslides', 'Cumulative Total Area (m^2)', 'Cumulative Total Volume (m^3)']
-=======
     ['Time', 'Current Number of Landslides', 'Current Total Area (m^2)',
      'Current Total Volume (m^3)', 'Cumulative Number of Landslides',
      'Cumulative Total Area (m^2)', 'Cumulative Total Volume (m^3)']
->>>>>>> Stashed changes
     >>> summary["Time"].tolist()
     ['t=0', 't=1']
     >>> summary["Cumulative Total Volume (m^3)"].tolist()

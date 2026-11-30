@@ -1,4 +1,4 @@
-""" ""
+"""
 =============================================================================
 
   CRISIS — Coupled Regional Rainfall-Induced and Seismic Slope Instability
@@ -34,10 +34,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-<<<<<<< Updated upstream
-import h5py
-=======
->>>>>>> Stashed changes
 import numpy as np
 
 from landlab import Component
@@ -213,6 +209,7 @@ def check_params(params):
       - hydro_files_dir is missing (required when Hydrological_model_indicator = 2)
       - Strength_variation_with_theta is missing (required when
         Hydrological_model_indicator = 2)
+
     A coupled run with the Bray & Macedo model needs the earthquake keys:
 
     >>> check_params(
@@ -234,6 +231,7 @@ def check_params(params):
       - fault_X1, fault_Y1, fault_Z1, fault_X2, fault_Y2, fault_Z2, fault_X3,
         fault_Y3, fault_Z3, fault_X4, fault_Y4, fault_Z4 are missing (required
         when Seismic_displacement_model = 4)
+
     With a constant Ru (a single time step), the earthquake can only be at
     time step 0:
 
@@ -253,6 +251,7 @@ def check_params(params):
     ValueError: Missing or invalid entries in params:
       - Earthquake_time_point must be 0 with Hydrological_model_indicator = 1
         (a single time step), not 3
+
     Values that are not allowed are reported too (every indicator starts at
     1):
 
@@ -423,6 +422,7 @@ def _count_time_steps(folder, prefix, Depth_points):
     ...
     FileNotFoundError: Pressure_head files: time step T0 is missing depth
     layer(s) Z3 (expected Z1 ... Z3 for every time step).
+
     and no depth layer beyond ``Depth_points``:
 
     >>> _count_time_steps(folder, "Pressure_head", Depth_points=1)
@@ -430,6 +430,7 @@ def _count_time_steps(folder, prefix, Depth_points):
     ...
     ValueError: Pressure_head files: time step T0 has depth layer(s) Z2 beyond
     Depth_points = 1 (expected exactly Z1 ... Z1 for every time step).
+
     The time steps must have no gap:
 
     >>> for z in (1, 2):
@@ -972,6 +973,7 @@ class CrisisComponent(Component):
         ...
         ValueError: dem_file cellsize (2.0) does not match the grid spacing
         (dx = 1.0, dy = 1.0).
+
         With a constant Ru (``Hydrological_model_indicator = 1``) there is no
         water content: Bishop χ = 1, and ``Strength_variation_with_theta`` is
         ignored (no water content file is read, no water content field is
@@ -2056,9 +2058,6 @@ class CrisisComponent(Component):
         >>> crisis = CrisisComponent(grid, params)
         >>> crisis.run_one_step()
         >>> sorted(crisis.state.keys())
-<<<<<<< Updated upstream
-        ['FID_all_times', 'Fail_Index_all_times', 'Individual_Cumulative_areas', 'Individual_Cumulative_areas_with_time', 'Individual_Cumulative_triggering_depths', 'Individual_Cumulative_triggering_depths_with_time', 'Individual_Cumulative_triggering_linear_indices', 'Individual_Cumulative_triggering_linear_indices_with_time', 'Individual_Cumulative_triggering_sources', 'Individual_Cumulative_triggering_sources_with_time', 'Individual_Cumulative_volumes', 'Individual_Cumulative_volumes_with_time', 'Individual_Current_areas_with_time', 'Individual_Current_triggering_depths_with_time', 'Individual_Current_triggering_linear_indices_with_time', 'Individual_Current_triggering_sources_with_time', 'Individual_Current_volumes_with_time', 'Total_Cumulative_Area_vector_with_time', 'Total_Cumulative_NL_vector_with_time', 'Total_Cumulative_Volume_vector_with_time', 'Total_Current_Area_vector_with_time', 'Total_Current_NL_vector_with_time', 'Total_Current_Volume_vector_with_time']
-=======
         ['FID_all_times', 'Fail_Index_all_times', 'Individual_Cumulative_areas',
          'Individual_Cumulative_areas_with_time',
          'Individual_Cumulative_triggering_depths',
@@ -2078,7 +2077,6 @@ class CrisisComponent(Component):
          'Total_Cumulative_Volume_vector_with_time',
          'Total_Current_Area_vector_with_time', 'Total_Current_NL_vector_with_time',
          'Total_Current_Volume_vector_with_time']
->>>>>>> Stashed changes
         >>> float(
         ...     crisis.state["Total_Current_NL_vector_with_time"][0]
         ... )  # new landslides at t = 0
@@ -2293,12 +2291,8 @@ class CrisisComponent(Component):
         ...     if f.startswith("landslide")
         ...     or f in ("failure__depth", "triggering__cells")
         ... )
-<<<<<<< Updated upstream
-        ['failure__depth', 'landslide__failed_accumulated', 'landslide__failure_id', 'landslide__failure_id_accumulated', 'triggering__cells']
-=======
         ['failure__depth', 'landslide__failed_accumulated', 'landslide__failure_id',
          'landslide__failure_id_accumulated', 'triggering__cells']
->>>>>>> Stashed changes
         """
 
         # Each field is only created if it does not already exist on the grid
@@ -2989,6 +2983,7 @@ class CrisisComponent(Component):
         ...
         TypeError: Grid field 'int_layers' has dtype int64, but must hold
         floating-point values (e.g. float64 or float32).
+
         A float32 field (e.g. written by a coupled component) is accepted as
         it is: it is not converted or replaced, so the coupled component keeps
         writing into the same array that CRISIS reads.
