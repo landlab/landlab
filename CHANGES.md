@@ -9,66 +9,64 @@
 
 ## 2.12.0rc1 (2026-12-02)
 
-
 ### ✨ New Components
 
-- Added a new component, {class}`~.GeoEnthalpyDelta`, that models 2D coupled subaerial and subaqueous delta evolution using a fixed-grid, enthalpy-based formulation with thresholded, slope-driven sediment transport and diagnostic alluvial–bedrock, shoreline, and delta-toe boundaries. [#2441](https://github.com/landlab/landlab/issues/2441)
-
+- Added a new component, {class}`~landlab.components.geoenthalpy_delta.geoenthalpy_delta.GeoEnthalpyDelta`, that models 2D coupled subaerial and subaqueous delta evolution using a fixed-grid, enthalpy-based formulation with thresholded, slope-driven sediment transport and diagnostic alluvial–bedrock, shoreline, and delta-toe boundaries. [#2441](https://github.com/landlab/landlab/issues/2441)
 
 ### 🍰 New Features
 
 - Added functionality to find the nearest node in an unstructured point cloud by
-  implementing a new `NearestNodeFinder` class and `find_nearest_node` function. [#2256](https://github.com/landlab/landlab/issues/2256)
-- Added `aggregate_items_as_gmean` for computing weighted geometric means of
+  implementing a new {class}`~landlab.utils.geometry.planar.NearestNodeFinder` class and {func}`~landlab.utils.geometry.planar.find_nearest_node` function. [#2256](https://github.com/landlab/landlab/issues/2256)
+- Added {func}`~landlab.data_record.aggregators.aggregate_items_as_gmean` for computing weighted geometric means of
   values grouped by IDs. [#2414](https://github.com/landlab/landlab/issues/2414)
-- Added utilities for reindexing arrays and remapping ids between old and new schemes. [#2419](https://github.com/landlab/landlab/issues/2419)
-- Added `validate_field` and `resolve_field` utilities for handling field
+- Added utilities for reindexing arrays and remapping IDs between old and new schemes. [#2419](https://github.com/landlab/landlab/issues/2419)
+- Added {func}`~landlab.core.component_utils.validate_field` and {func}`~landlab.core.component_utils.resolve_field` utilities for handling field
   name, array, or scalar parameters. [#2437](https://github.com/landlab/landlab/issues/2437)
 - Added fixed and adaptive time-step iterator utilities for component authors. [#2442](https://github.com/landlab/landlab/issues/2442)
-- Add Model and ModelRunner classes for building and running Landlab models. [#2446](https://github.com/landlab/landlab/issues/2446)
-- Added `require_id_array` for validating Landlab ID arrays. [#2484](https://github.com/landlab/landlab/issues/2484)
-- Added TOML support to `load_params`. [#2494](https://github.com/landlab/landlab/issues/2494)
-
+- Added {class}`~landlab.core.model.Model` and {class}`~landlab.core.model_runner.ModelRunner` classes for building and running Landlab models. [#2446](https://github.com/landlab/landlab/issues/2446)
+- Added {func}`~landlab.core.utils.require_id_array` for validating Landlab ID arrays. [#2484](https://github.com/landlab/landlab/issues/2484)
+- Added TOML support to {func}`~landlab.core.model_parameter_loader.load_params`. [#2494](https://github.com/landlab/landlab/issues/2494)
 
 ### 🛠️ Bug Fixes
 
-- Fix an issue in VoronoiDelaunayToGraph where, when the perimeter_links parameter is
-  provided, some links outside the boundary defined by perimeter_links were not
-  removed in the presence of deep concavities. [#2357](https://github.com/landlab/landlab/issues/2357)
-- Fixed the error messages raised by `load_params` so that they are
+- Fixed an issue in {class}`~landlab.graph.voronoi.voronoi_to_graph.VoronoiDelaunayToGraph`
+  where links outside the boundary defined by `perimeter_links` were retained
+  when the boundary had deep concavities. [#2357](https://github.com/landlab/landlab/issues/2357)
+- Fixed the error messages raised by {func}`~landlab.core.model_parameter_loader.load_params` so that they are
   more informative and less cryptic. [#2365](https://github.com/landlab/landlab/issues/2365)
-- Fixed errors in `NetworkSedimentTransporter` handling of: 1) parcel velocity and 2) mean grain size calculations, which will make parcel transport accurately reflect fluxes calculated via Wilcock and Crowe (2003). [#2408](https://github.com/landlab/landlab/issues/2408)
-- Updated DepthDependentTaylorDiffuser to avoid error when working with a spatially variable K [#2426](https://github.com/landlab/landlab/issues/2426)
-- Fixed a bug where instance attributes that cached references to grid field arrays
-  could silently point to stale data if another component replaced the underlying
-  array in the grid. Fixed in the following components:
-
-  * `TidalFlowCalculator` [#2431](https://github.com/landlab/landlab/issues/2431)
-- Fixed out-of-bounds reads and writes in the raster `calc_grad_at_link`,
-  `calc_diff_at_link` and `calc_net_face_flux_at_cell` when given
-  wrong-sized arrays; they now raise a `ValueError`. [#2536](https://github.com/landlab/landlab/issues/2536)
+- Fixed parcel velocity and mean grain size calculations in
+  {class}`~landlab.components.network_sediment_transporter.network_sediment_transporter.NetworkSedimentTransporter` so that parcel transport
+  accurately reflects fluxes calculated using Wilcock and Crowe (2003). [#2408](https://github.com/landlab/landlab/issues/2408)
+- Fixed an error in {class}`~landlab.components.depth_dependent_taylor_soil_creep.hillslope_depth_dependent_taylor_flux.DepthDependentTaylorDiffuser`
+  when using spatially variable soil transport velocity. [#2426](https://github.com/landlab/landlab/issues/2426)
+- Fixed stale references to grid field arrays in
+  {class}`~landlab.components.tidal_flow.tidal_flow_calculator.TidalFlowCalculator` when another component replaced
+  the underlying arrays. [#2431](https://github.com/landlab/landlab/issues/2431)
+- Fixed out-of-bounds reads and writes in the raster {meth}`calc_grad_at_link <landlab.grid.raster.RasterModelGrid.calc_grad_at_link>`,
+  {meth}`calc_diff_at_link <landlab.grid.raster.RasterModelGrid.calc_diff_at_link>` and {meth}`calc_net_face_flux_at_cell <landlab.grid.raster.RasterModelGrid.calc_net_face_flux_at_cell>` when given
+  wrong-sized arrays; they now raise a {class}`~builtins.ValueError`. [#2536](https://github.com/landlab/landlab/issues/2536)
 - Fixed errors when reading VTK output with ParaView by modifying
-  `write_legacy_vtk` to output double precision and clamp tiny
+  {func}`~landlab.io.legacy_vtk.write_legacy_vtk` to output double precision and clamp tiny
   values to zero. [#2543](https://github.com/landlab/landlab/issues/2543)
-
 
 ### 🔩 Other Changes and Additions
 
+- Dropped support for Python 3.11. [#2415](https://github.com/landlab/landlab/pull/2415)
 - Fixed several broken documentation links and adjusted the docs linkcheck
   configuration to ignore known-flaky links. [#2389](https://github.com/landlab/landlab/issues/2389)
-- Changed `DataRecord.grid_element` to use fixed-width Unicode arrays instead
+- Changed the `grid_element` field in {class}`~landlab.data_record.data_record.DataRecord` to use fixed-width Unicode arrays instead
   of object arrays, improving performance and consistency. [#2398](https://github.com/landlab/landlab/issues/2398)
-- Refactored `DataRecord` validation and initialization logic, including
+- Refactored {class}`~landlab.data_record.data_record.DataRecord` validation and initialization logic, including
   stricter checks for time, items, and element IDs. Improved performance
   and consistency of element ID validation. [#2399](https://github.com/landlab/landlab/issues/2399)
-- Refactored `DataRecord.add_item` to simplify internal logic and improve
+- Refactored {meth}`DataRecord.add_item <landlab.data_record.data_record.DataRecord.add_item>` to simplify internal logic and improve
   handling of item and time dimensions. [#2401](https://github.com/landlab/landlab/issues/2401)
-- Refactored ``DataRecord.add_record`` to simplify control flow, and improve
+- Refactored {meth}`DataRecord.add_record <landlab.data_record.data_record.DataRecord.add_record>` to simplify control flow and improve
   error handling. [#2402](https://github.com/landlab/landlab/issues/2402)
-- Refactored DataRecord.get_data to simplify control flow and data validation. [#2404](https://github.com/landlab/landlab/issues/2404)
-- Changed *dependabot* to target the master branch directly. [#2451](https://github.com/landlab/landlab/issues/2451)
+- Refactored {meth}`DataRecord.get_data <landlab.data_record.data_record.DataRecord.get_data>` to simplify control flow and data validation. [#2404](https://github.com/landlab/landlab/issues/2404)
+- Changed Dependabot to target the `master` branch directly. [#2451](https://github.com/landlab/landlab/issues/2451)
 - Added support for Python 3.15. [#2477](https://github.com/landlab/landlab/issues/2477)
-- Consolidated CI workflows with *draft*, *review*, and *release* test coverage. [#2551](https://github.com/landlab/landlab/issues/2551)
+- Consolidated CI workflows with `draft`, `review`, and `release` test coverage. [#2551](https://github.com/landlab/landlab/issues/2551)
 
 ## 2.11.0 (2026-04-05)
 
