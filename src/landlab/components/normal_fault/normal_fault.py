@@ -278,9 +278,7 @@ class NormalFault(Component):
             self._surfaces[faulted_surface] = grid.at_node[faulted_surface]
 
         if fault_dip_angle > 90.0:
-            raise ValueError(
-                "NormaFault fault_dip_angle must be less than 90 " "degrees."
-            )
+            raise ValueError("NormaFault fault_dip_angle must be less than 90 degrees.")
 
         # get the fault throw parameter values from the parameter dictionary
         self._throw_time = np.array(fault_throw_rate_through_time["time"])
