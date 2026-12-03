@@ -16,6 +16,8 @@
 
 1. Dominguez, S., Sylvain, R., Garcia-Estève, C., Cattin, R., & Graveleau, F. (2026). **Physical and Mechanical Properties of a New Analog Material (MAT-V) for Geomorphic Experiments.** *Geomorphica,* 2(2).
 
+1. Ghoshal, S., Boulton, S. J., Hales, T. C., Bennett, G. L., Beswick, A., Jones, J. N., Lewin, S., Mildon, Z. K., Stokes, M., Whitworth, M. R. Z., & Campforts, B. (2026). **Coseismic shallow landslide distributions reveal patterns of regolith thickness in high mountains.** *Journal of Geophysical Research: Earth Surface,* 131(10), e2026JF009250, [https://doi.org/10.1029/2026JF009250](https://doi.org/10.1029/2026JF009250)
+
 1. Grom, V. C., & Forte, A. M. (2026). **Methods for quantifying spatial and temporal variation in landscape evolution model outputs.** *Geomorphica,* 2(1).
 
 1. Jimenez, H. N., Istanbulluoglu, E., Gorum, T., Stanley, T. A., Amatya, P. M., Tanyas, H., ... & Bozkurt, D. (2026). **Modeling the combined effects of the 2023 Türkiye–Syria earthquake and an Atmospheric River event on landslide hazard.** *Natural Hazards and Earth System Sciences,* 26(8), 3815-3838.
