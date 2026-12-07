@@ -1176,14 +1176,6 @@ mapping = 'node'
 optional = false
 units = 'm**2'
 
-[components.FlowAccumulator.info.flow__data_structure_delta]
-doc = "Node array containing the elements delta[1:] of the data structure 'delta' used for construction of the downstream-to-upstream node array"
-dtype = 'int64'
-intent = 'out'
-mapping = 'node'
-optional = false
-units = '-'
-
 [components.FlowAccumulator.info.flow__upstream_node_order]
 doc = 'Node array containing downstream-to-upstream ordered list of node IDs'
 dtype = 'int64'
@@ -1995,14 +1987,6 @@ mapping = 'node'
 optional = false
 units = 'm**2'
 
-[components.LakeMapperBarnes.info.flow__data_structure_delta]
-doc = "Node array containing the elements delta[1:] of the data structure 'delta' used for construction of the downstream-to-upstream node array"
-dtype = 'int64'
-intent = 'inout'
-mapping = 'node'
-optional = false
-units = '-'
-
 [components.LakeMapperBarnes.info.flow__link_to_receiver_node]
 doc = 'ID of link downstream of each node, which carries the discharge'
 dtype = 'int64'
@@ -2378,14 +2362,6 @@ intent = 'out'
 mapping = 'node'
 optional = false
 units = 'm**2'
-
-[components.LossyFlowAccumulator.info.flow__data_structure_delta]
-doc = "Node array containing the elements delta[1:] of the data structure 'delta' used for construction of the downstream-to-upstream node array"
-dtype = 'int64'
-intent = 'out'
-mapping = 'node'
-optional = false
-units = '-'
 
 [components.LossyFlowAccumulator.info.flow__upstream_node_order]
 doc = 'Node array containing downstream-to-upstream ordered list of node IDs'
@@ -4512,17 +4488,6 @@ desc = 'Horizontal flow velocity along links during flood tide'
 used_by = []
 provided_by = [
   'landlab.components.tidal_flow.tidal_flow_calculator.TidalFlowCalculator',
-]
-
-[fields.flow__data_structure_delta]
-desc = "Node array containing the elements delta[1:] of the data structure 'delta' used for construction of the downstream-to-upstream node array"
-used_by = [
-  'landlab.components.lake_fill.lake_fill_barnes.LakeMapperBarnes',
-]
-provided_by = [
-  'landlab.components.flow_accum.flow_accumulator.FlowAccumulator',
-  'landlab.components.flow_accum.lossy_flow_accumulator.LossyFlowAccumulator',
-  'landlab.components.lake_fill.lake_fill_barnes.LakeMapperBarnes',
 ]
 
 [fields.flow__link_direction]
