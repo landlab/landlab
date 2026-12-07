@@ -527,7 +527,10 @@ class GroundwaterDupuitPercolator(Component):
         if self._num_substeps:
             return self._num_substeps
         else:
-            warn("The method run_with_adaptive_time_step_solver has not been used")
+            warn(
+                "The method run_with_adaptive_time_step_solver has not been used",
+                stacklevel=2,
+            )
 
         return self._num_substeps
 
@@ -622,7 +625,8 @@ class GroundwaterDupuitPercolator(Component):
             warn(
                 "water table above elevation surface. "
                 "Setting water table elevation here to "
-                "elevation surface"
+                "elevation surface",
+                stacklevel=2,
             )
             self._wtable[self._wtable > self._elev] = self._elev[
                 self._wtable > self._elev
@@ -694,7 +698,8 @@ class GroundwaterDupuitPercolator(Component):
             warn(
                 "water table above elevation surface. "
                 "Setting water table elevation here to "
-                "elevation surface"
+                "elevation surface",
+                stacklevel=2,
             )
             self._wtable[self._wtable > self._elev] = self._elev[
                 self._wtable > self._elev

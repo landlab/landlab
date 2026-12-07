@@ -57,7 +57,9 @@ class ModelGridPlotterMixIn:
             values = args[0]
         elif len(args) == 2:
             at, values = args
-            warn(f"use grid.imshow(values, at={at!r})", DeprecationWarning)
+            warn(
+                f"use grid.imshow(values, at={at!r})", DeprecationWarning, stacklevel=2
+            )
             if at != kwds.get("at", at):
                 raise ValueError(f"multiple locations provided ({at}, {kwds['at']})")
             kwds["at"] = at
@@ -515,6 +517,7 @@ def imshow_grid(grid, values, **kwds):
         warn(
             "the 'values_at' keyword is deprecated, use the 'at' keyword instead",
             DeprecationWarning,
+            stacklevel=2,
         )
         kwds.setdefault("at", kwds.pop("values_at"))
     values_at = kwds.pop("at", None)
