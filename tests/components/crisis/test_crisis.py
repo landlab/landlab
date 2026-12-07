@@ -1,7 +1,5 @@
 """Test the CRISIS component."""
 
-import io
-
 import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal
@@ -15,15 +13,6 @@ from landlab.components.crisis.crisis_landlab_component import _node_to_2d
 from landlab.components.crisis.crisis_landlab_component import check_params
 
 GAMMA_W = 9.81
-
-
-def _dem_header(nrows=3, ncols=100, cellsize=1.0, corner=False, x0=0.0, y0=0.0):
-    """Return an in-memory ASCII DEM header (a new stream every call)."""
-    kind = "corner" if corner else "center"
-    return io.StringIO(
-        f"ncols {ncols}\nnrows {nrows}\n"
-        f"xll{kind} {x0}\nyll{kind} {y0}\ncellsize {cellsize}\n"
-    )
 
 
 def _sloped_grid(nrows=3, ncols=100, rise=0.9, dx=1.0):
@@ -43,12 +32,9 @@ def _sloped_grid(nrows=3, ncols=100, rise=0.9, dx=1.0):
     return grid
 
 
-def _params(output_dir, **kwds):
+def _params(**kwds):
     """constant-Ru parameter set."""
     params = {
-        "dem_file": _dem_header(),
-        "output_dir": str(output_dir),
-        "Coordinate_Reference_System": "EPSG:32610",
         "Gamma": 22.0,
         "z_min": 0.125,
         "z_max": 1.875,
@@ -81,8 +67,8 @@ def test_node_to_2d():
     )
 
 
-def test_check_params_complete(tmp_path):
-    assert check_params(_params(tmp_path)) is None
+def test_check_params_complete():
+    assert check_params(_params()) is None
 
 
 @pytest.mark.parametrize("params", ([], "params", None, 1))
@@ -91,44 +77,44 @@ def test_check_params_not_a_dict(params):
         check_params(params)
 
 
-def test_check_params_ru_required(tmp_path):
+def test_check_params_ru_required():
     with pytest.raises(ValueError, match="Ru is missing"):
-        check_params(_params(tmp_path, Ru=None))
+        check_params(_params(Ru=None))
 
 
-def test_init_checks_params_first(tmp_path):
+def test_init_checks_params_first():
     """A bad params dict is reported."""
     grid = HexModelGrid((3, 3))
 
     with pytest.raises(ValueError, match="Missing or invalid entries"):
-        CrisisComponent(grid, _params(tmp_path, Ru=None))
+        CrisisComponent(grid, _params(Ru=None))
 
 
-def test_init_requires_raster_grid(tmp_path):
+def test_init_requires_raster_grid():
     grid = HexModelGrid((3, 3))
     grid.add_zeros("topographic__elevation", at="node")
 
     with pytest.raises(TypeError):
-        CrisisComponent(grid, _params(tmp_path))
+        CrisisComponent(grid, _params())
 
 
-def test_init_depths_vector(grid, tmp_path):
-    crisis = CrisisComponent(grid, _params(tmp_path))
+def test_init_depths_vector(grid):
+    crisis = CrisisComponent(grid, _params())
 
     assert_array_almost_equal(crisis._Depths_vector, np.linspace(0.125, 1.875, 8))
 
 
-def test_init_no_data_elevation(grid, tmp_path):
+def test_init_no_data_elevation(grid):
     grid.at_node["topographic__elevation"][0] = -9999.0
-    crisis = CrisisComponent(grid, _params(tmp_path))
+    crisis = CrisisComponent(grid, _params())
 
     assert np.isnan(crisis._Elev_Mat[0, 0])
     assert np.count_nonzero(np.isnan(crisis._Elev_Mat)) == 1
 
 
 @pytest.mark.parametrize("ru", (0.0, 0.4, 0.8))
-def test_constant_ru_pressure_head_field(grid, tmp_path, ru):
-    crisis = CrisisComponent(grid, _params(tmp_path, Ru=ru))
+def test_constant_ru_pressure_head_field(grid, ru):
+    crisis = CrisisComponent(grid, _params(Ru=ru))
     head = grid.at_node["soil_water__pressure_head"]
 
     assert head.shape == (grid.number_of_nodes, 8)
@@ -136,8 +122,8 @@ def test_constant_ru_pressure_head_field(grid, tmp_path, ru):
     assert_array_almost_equal(head, np.broadcast_to(expected, head.shape))
 
 
-def test_constant_ru_calc_hydrology(grid, tmp_path):
-    params = _params(tmp_path)
+def test_constant_ru_calc_hydrology(grid):
+    params = _params()
     crisis = CrisisComponent(grid, params)
 
     theta_3d, pressures_3d = crisis._calc_hydrology(0, params)
@@ -146,12 +132,12 @@ def test_constant_ru_calc_hydrology(grid, tmp_path):
     assert pressures_3d is None
 
 
-@pytest.mark.parametrize("theta", (2, 3))
-def test_constant_ru_ignores_theta(grid, tmp_path, theta):
+@pytest.mark.parametrize("theta", (2,))
+def test_constant_ru_ignores_theta(grid, theta):
     messages = []
     crisis = CrisisComponent(
         grid,
-        _params(tmp_path, Strength_variation_with_theta=theta),
+        _params(Strength_variation_with_theta=theta),
         log_callback=messages.append,
     )
 

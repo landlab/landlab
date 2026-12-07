@@ -31,9 +31,6 @@
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
-
 import numpy as np
 
 from landlab import Component
@@ -41,7 +38,7 @@ from landlab import RasterModelGrid
 
 Gamma_W = 9.81  # unit weight of water (kN/m³)
 
-# pull in the physics, file-loading and output functions from the core CRISIS module.
+# pull in the physics functions from the core CRISIS module.
 # _crisis_core.py sits next to this file: import it relative to the package when
 # this file is imported as part of Landlab (landlab.components.crisis), and
 # directly when imported from its own folder.
@@ -50,13 +47,6 @@ from . import _crisis_core as _core
 _build_upslope_map = _core._build_upslope_map
 _find_triggering_cells_vectorized = _core._find_triggering_cells_vectorized
 Determine_Pseudo_3D_landslides = _core.Determine_Pseudo_3D_landslides
-Modeled_landslides_shapefiles = _core.Modeled_landslides_shapefiles
-_save_individual_excel = _core._save_individual_excel
-_save_summary_excel = _core._save_summary_excel
-load_h5 = _core.load_h5
-read_ascii_header = _core.read_ascii_header
-lower_left_cell_center = _core.lower_left_cell_center
-compute_coordinate_vectors = _core.compute_coordinate_vectors
 Rupture_Dist = _core.Rupture_Dist
 
 
@@ -96,9 +86,6 @@ def _node_to_2d(grid, field_name):
 
 # keys every run needs, whatever the settings
 _ALWAYS_REQUIRED = (
-    "dem_file",
-    "output_dir",
-    "Coordinate_Reference_System",
     "Gamma",
     "z_min",
     "z_max",
@@ -113,8 +100,8 @@ _ALWAYS_REQUIRED = (
 # allowed values of the choice keys
 _CHOICES = {
     "Triggering_Indicator": (1, 2),
-    "Hydrological_model_indicator": (1, 2, 3),
-    "Strength_variation_with_theta": (1, 2, 3),
+    "Hydrological_model_indicator": (1, 2),
+    "Strength_variation_with_theta": (1, 2),
     "Strength_indicator": (1, 2),
     "top_or_bottom_indicator": (1, 2),
     "Seismic_displacement_model": (1, 2, 3, 4),
@@ -133,26 +120,24 @@ def check_params(params):
     No parameter has a default value. The keys needed depend on the
     settings:
 
-    - always: ``dem_file``, ``output_dir``, ``Coordinate_Reference_System``,
-      ``Gamma``, ``z_min``, ``z_max``, ``Depth_points``, ``Min_LD_area``,
+    - always: ``Gamma``, ``z_min``, ``z_max``, ``Depth_points``, ``Min_LD_area``,
       ``top_or_bottom_indicator``, ``Triggering_Indicator``,
       ``Hydrological_model_indicator`` and ``Strength_indicator``;
     - ``Hydrological_model_indicator = 1``: ``Ru`` (a constant Ru is steady
       state: the run has a single time step, so ``Earthquake_time_point``
       must be 0);
-    - ``Hydrological_model_indicator = 2``: ``hydro_files_dir``;
-    - ``Hydrological_model_indicator = 2`` or ``3``:
-      ``Strength_variation_with_theta``; then ``theta_files_dir`` with
-      ``Strength_variation_with_theta = 2``, and ``Theta_s`` and ``Theta_r``
-      with ``Strength_variation_with_theta = 2`` or ``3``;
-    - ``Strength_indicator = 1``: ``c`` and ``Phi``; ``Strength_indicator = 2``:
-      ``cohesion_3d_file`` and ``phi_3d_file``;
-    - ``Triggering_Indicator = 2``: ``pga_file``, ``Earthquake_time_point``,
+    - ``Hydrological_model_indicator = 2``: ``Strength_variation_with_theta``;
+      then ``Theta_s`` and ``Theta_r`` with ``Strength_variation_with_theta = 2``;
+    - ``Strength_indicator = 1``: ``c`` and ``Phi`` (with
+      ``Strength_indicator = 2``, the cohesion and friction angle are grid
+      fields, not parameters: see :class:`CrisisComponent`);
+    - ``Triggering_Indicator = 2``: ``Earthquake_time_point``,
       ``Seismic_displacement_threshold`` and ``Seismic_displacement_model``;
       then ``Rathje_method`` (models 2 and 3), ``M`` (every model except
-      Rathje et al. (2014) with ``Rathje_method = 2``), ``pgv_file`` (models
-      2 and 3 with ``Rathje_method = 2``, and model 4), and ``Ts`` and the
-      fault corners ``fault_X1`` ... ``fault_Z4`` (models 3 and 4).
+      Rathje et al. (2014) with ``Rathje_method = 2``), and ``Ts`` and the
+      fault corners ``fault_X1`` ... ``fault_Z4`` (models 3 and 4). The peak
+      ground acceleration and velocity are grid fields, not parameters (see
+      :class:`CrisisComponent`).
 
     A key counts as missing when it is absent, ``None`` or an empty string.
     Every problem is reported at once.
@@ -175,9 +160,6 @@ def check_params(params):
     --------
     >>> from landlab.components.crisis.crisis_landlab_component import check_params
     >>> params = {
-    ...     "dem_file": "dem.asc",
-    ...     "output_dir": "Outputs",
-    ...     "Coordinate_Reference_System": "EPSG:32610",
     ...     "Gamma": 22.0,
     ...     "z_min": 0.125,
     ...     "z_max": 1.875,
@@ -194,8 +176,8 @@ def check_params(params):
     >>> check_params(params)  # complete: nothing is reported
 
     ``Ru`` is required only with ``Hydrological_model_indicator = 1``; with
-    the HDF5 files (indicator 2), their folder is required instead, and so
-    is ``Strength_variation_with_theta``:
+    pore pressure heads given as a grid field (indicator 2),
+    ``Strength_variation_with_theta`` is required instead:
 
     >>> check_params({**params, "Ru": None})
     Traceback (most recent call last):
@@ -206,7 +188,6 @@ def check_params(params):
     Traceback (most recent call last):
     ...
     ValueError: Missing or invalid entries in params:
-      - hydro_files_dir is missing (required when Hydrological_model_indicator = 2)
       - Strength_variation_with_theta is missing (required when
         Hydrological_model_indicator = 2)
 
@@ -217,7 +198,6 @@ def check_params(params):
     ...         **params,
     ...         "Triggering_Indicator": 2,
     ...         "Seismic_displacement_model": 4,
-    ...         "pga_file": "PGA.h5",
     ...         "Earthquake_time_point": 0,
     ...         "Seismic_displacement_threshold": 5.0,
     ...     }
@@ -226,7 +206,6 @@ def check_params(params):
     ...
     ValueError: Missing or invalid entries in params:
       - M is missing (required when Seismic_displacement_model = 4)
-      - pgv_file is missing (required when Seismic_displacement_model = 4)
       - Ts is missing (required when Seismic_displacement_model = 4)
       - fault_X1, fault_Y1, fault_Z1, fault_X2, fault_Y2, fault_Z2, fault_X3,
         fault_Y3, fault_Z3, fault_X4, fault_Y4, fault_Z4 are missing (required
@@ -240,7 +219,6 @@ def check_params(params):
     ...         **params,
     ...         "Triggering_Indicator": 2,
     ...         "Seismic_displacement_model": 1,
-    ...         "pga_file": "PGA.h5",
     ...         "Earthquake_time_point": 3,
     ...         "Seismic_displacement_threshold": 5.0,
     ...         "M": 6.5,
@@ -300,29 +278,20 @@ def check_params(params):
     theta = choice("Strength_variation_with_theta")
     if hydro == 1:
         need(["Ru"], "Hydrological_model_indicator = 1")
-    elif hydro in (2, 3):
-        if hydro == 2:
-            need(["hydro_files_dir"], "Hydrological_model_indicator = 2")
-        need(
-            ["Strength_variation_with_theta"], f"Hydrological_model_indicator = {hydro}"
-        )
+    elif hydro == 2:
+        need(["Strength_variation_with_theta"], "Hydrological_model_indicator = 2")
         if theta == 2:
-            need(["theta_files_dir"], "Strength_variation_with_theta = 2")
-        if theta in (2, 3):
-            need(["Theta_s", "Theta_r"], f"Strength_variation_with_theta = {theta}")
+            need(["Theta_s", "Theta_r"], "Strength_variation_with_theta = 2")
 
     # ── shear strength ────────────────────────────────────────────────────
     strength = choice("Strength_indicator")
     if strength == 1:
         need(["c", "Phi"], "Strength_indicator = 1")
-    elif strength == 2:
-        need(["cohesion_3d_file", "phi_3d_file"], "Strength_indicator = 2")
 
     # ── earthquake (coupled mode) ─────────────────────────────────────────
     if choice("Triggering_Indicator") == 2:
         need(
             [
-                "pga_file",
                 "Earthquake_time_point",
                 "Seismic_displacement_threshold",
                 "Seismic_displacement_model",
@@ -350,12 +319,6 @@ def check_params(params):
                 f"Seismic_displacement_model = {model}"
                 + (f" and Rathje_method = {method}" if model == 2 else ""),
             )
-        if (model in (2, 3) and method == 2) or model == 4:
-            need(
-                ["pgv_file"],
-                f"Seismic_displacement_model = {model}"
-                + (" and Rathje_method = 2" if model in (2, 3) else ""),
-            )
         if model in (3, 4):
             need(["Ts"], f"Seismic_displacement_model = {model}")
             need(_FAULT_KEYS, f"Seismic_displacement_model = {model}")
@@ -365,118 +328,6 @@ def check_params(params):
             "Missing or invalid entries in params:\n"
             + "\n".join(f"  - {p}" for p in problems)
         )
-
-
-# =============================================================================
-# Number of time steps of a set of HDF5 files
-# =============================================================================
-
-
-def _count_time_steps(folder, prefix, Depth_points):
-    """Count the time steps of the HDF5 files ``{prefix}_T{t}Z{z}.h5`` in *folder*.
-
-    The time steps must be T0, T1, ... without gaps, and every time step must
-    have exactly one file per depth layer, Z1 ... Z{Depth_points} (no layer
-    missing, none beyond ``Depth_points``); every time step found is part of
-    the run.
-
-    Parameters
-    ----------
-    folder : str or Path
-        Folder holding the files.
-    prefix : str
-        File name prefix: ``"Pressure_head"`` or ``"Theta"``.
-    Depth_points : int
-        Number of depth layers.
-
-    Returns
-    -------
-    int
-        Number of time steps.
-
-    Raises
-    ------
-    FileNotFoundError
-        If the folder holds no such file, if a time step is missing (a gap),
-        or if a time step is missing one of its depth layers.
-    ValueError
-        If a time step has depth layers beyond ``Depth_points`` (the files
-        and ``Depth_points`` do not match).
-
-    Examples
-    --------
-    >>> import os, tempfile
-    >>> from landlab.components.crisis.crisis_landlab_component import _count_time_steps
-    >>> folder = tempfile.mkdtemp()
-    >>> for t in range(3):
-    ...     for z in (1, 2):
-    ...         open(os.path.join(folder, f"Pressure_head_T{t}Z{z}.h5"), "w").close()
-    ...
-    >>> _count_time_steps(folder, "Pressure_head", Depth_points=2)
-    3
-
-    Every time step needs all its depth layers:
-
-    >>> _count_time_steps(folder, "Pressure_head", Depth_points=3)
-    Traceback (most recent call last):
-    ...
-    FileNotFoundError: Pressure_head files: time step T0 is missing depth
-    layer(s) Z3 (expected Z1 ... Z3 for every time step).
-
-    and no depth layer beyond ``Depth_points``:
-
-    >>> _count_time_steps(folder, "Pressure_head", Depth_points=1)
-    Traceback (most recent call last):
-    ...
-    ValueError: Pressure_head files: time step T0 has depth layer(s) Z2 beyond
-    Depth_points = 1 (expected exactly Z1 ... Z1 for every time step).
-
-    The time steps must have no gap:
-
-    >>> for z in (1, 2):
-    ...     os.remove(os.path.join(folder, f"Pressure_head_T1Z{z}.h5"))
-    ...
-    >>> _count_time_steps(folder, "Pressure_head", Depth_points=2)
-    Traceback (most recent call last):
-    ...
-    FileNotFoundError: Pressure_head files: time step(s) T1 missing (found
-    T0 ... T2; the time steps must be T0, T1, ... without gaps)."""
-    pattern = re.compile(rf"^{re.escape(prefix)}_T(\d+)Z(\d+)\.h5$")
-    layers = {}  # time step -> set of depth layers found
-    for path in Path(folder).iterdir() if Path(folder).is_dir() else ():
-        match = pattern.match(path.name)
-        if match:
-            layers.setdefault(int(match.group(1)), set()).add(int(match.group(2)))
-    if not layers:
-        raise FileNotFoundError(
-            f"No {prefix}_T{{t}}Z{{z}}.h5 files found in {folder!r}."
-        )
-    last = max(layers)
-    gaps = [t for t in range(last + 1) if t not in layers]
-    if gaps:
-        raise FileNotFoundError(
-            f"{prefix} files: time step(s) {', '.join(f'T{t}' for t in gaps)} missing "
-            f"(found T0 ... T{last}; the time steps must be T0, T1, ... without gaps)."
-        )
-    expected = set(range(1, Depth_points + 1))
-    for t in range(last + 1):
-        # a missing layer is a missing file
-        missing = sorted(expected - layers[t])
-        if missing:
-            raise FileNotFoundError(
-                f"{prefix} files: time step T{t} is missing depth layer(s) "
-                f"{', '.join(f'Z{z}' for z in missing)} (expected Z1 ... Z{Depth_points} "
-                "for every time step)."
-            )
-        # an extra layer means the files and Depth_points do not match
-        extra = sorted(layers[t] - expected)
-        if extra:
-            raise ValueError(
-                f"{prefix} files: time step T{t} has depth layer(s) "
-                f"{', '.join(f'Z{z}' for z in extra)} beyond Depth_points = {Depth_points} "
-                f"(expected exactly Z1 ... Z{Depth_points} for every time step)."
-            )
-    return last + 1
 
 
 # =============================================================================
@@ -492,9 +343,9 @@ class CrisisComponent(Component):
     (with individual location, area, volume) over a Landlab ``RasterModelGrid``.
     Elevation, slope, D8 flow direction and drainage area are read from Landlab
     grid fields. Time-varying pore pressure heads and volumetric water contents
-    (both optional) are read from HDF5 files (one per time step and depth
-    layer, from an external hydrological model) or from grid fields written by
-    a coupled Landlab component.
+    (both optional) are read from grid fields, written before each time step
+    by a coupled Landlab component or by the user (e.g. from the output files
+    of an external hydrological model).
 
     Pore pressure heads and water contents have one value per node and depth
     layer. On the grid they are stored as node fields of shape
@@ -503,8 +354,7 @@ class CrisisComponent(Component):
     depth layer ``k`` (shallow to deep). Internally they are viewed as
     ``(nrows, ncols, Depth_points)`` arrays by a plain row-major reshape,
     which needs no flip because node ``i`` is grid cell
-    ``(i // ncols, i % ncols)``. Only the HDF5 files, which store their rows
-    from north to south, are flipped on load.
+    ``(i // ncols, i % ncols)``.
 
     The component delegates all physics to ``_crisis_core.py`` and conforms
     natively to the Landlab component API.
@@ -514,6 +364,11 @@ class CrisisComponent(Component):
     grid : RasterModelGrid
         Landlab raster grid.  Must carry elevation, slope, D8 flow direction
         and drainage area fields before the component is instantiated.
+        Its cells must be square (``grid.dx == grid.dy``): the grid spacing
+        is the cell size used for landslide areas and volumes, and the node
+        coordinates (``grid.x_of_node``, ``grid.y_of_node``) are the
+        easting / northing used for fault rupture distances. To work in
+        projected coordinates, create the grid with ``xy_of_lower_left``.
     params : dict
         CRISIS model parameters.  All keys and their meanings are documented
         in ``CRISIS_Manual.pdf`` (Section 7).  The most commonly
@@ -554,71 +409,52 @@ class CrisisComponent(Component):
         Minimum accepted landslide planar area (m²).
     Triggering_Indicator : {1, 2}
         1 = rainfall only; 2 = rainfall + seismic (then the earthquake keys
-        are required too, see :func:`check_params`).
-    Hydrological_model_indicator : {1, 2, 3}
+        are required too, see :func:`check_params`, and the peak ground
+        acceleration field ``earthquake__peak_ground_acceleration`` (g) must
+        be on the grid; the peak ground velocity field
+        ``earthquake__peak_ground_velocity`` (cm/s) too with
+        ``Seismic_displacement_model = 4``, or 2 and 3 with
+        ``Rathje_method = 2``).
+    Hydrological_model_indicator : {1, 2}
         Source of the pore pressure heads:
         1 = constant Ru pore pressure coefficient (steady state);
-        2 = time-varying pore pressure head HDF5 files (from an external
-        hydrological model);
-        3 = time-varying pore pressure heads read from the
-        ``soil_water__pressure_head`` grid field (written by a coupled
-        Landlab component before each time step).
+        2 = time-varying pore pressure heads read from the
+        ``soil_water__pressure_head`` grid field (updated before each time
+        step).
     Ru : float
         Constant pore pressure coefficient. Required when
         ``Hydrological_model_indicator == 1``.
-    hydro_files_dir : str or Path
-        Folder with the pore pressure head files ``Pressure_head_T{t}Z{z}.h5``.
-        Required when ``Hydrological_model_indicator == 2``.
     Strength_indicator : {1, 2}
         1 = uniform cohesion/friction; 2 = spatially variable.
     c, Phi : float
         Uniform effective cohesion (kPa) and friction angle (degrees).
         Required when ``Strength_indicator == 1``.
-    cohesion_3d_file, phi_3d_file : str or Path
-        HDF5 files of the effective cohesion (kPa) and friction angle
-        (degrees), shape ``(nrows, ncols, Depth_points)``. Required when
-        ``Strength_indicator == 2``.
-    Strength_variation_with_theta : {1, 2, 3}
+    soil__effective_cohesion, soil__internal_friction_angle : grid fields
+        Effective cohesion (kPa) and friction angle (degrees) of every node
+        and depth layer, shape ``(number_of_nodes, Depth_points)``. Required
+        on the grid when ``Strength_indicator == 2``.
+    Strength_variation_with_theta : {1, 2}
         Source of the volumetric water content θ used for Bishop's χ:
         1 = fully saturated (Bishop χ = 1), no water content needed;
         2 = χ = (θ − θr) / (θs − θr), clipped to [0, 1], with θ read from
-        the water content HDF5 files;
-        3 = the same, with θ read from the ``soil_water__volume_fraction``
-        grid field (written by a coupled Landlab component).
-        Required when ``Hydrological_model_indicator`` is 2 or 3; not needed,
+        the ``soil_water__volume_fraction`` grid field (updated before each
+        time step).
+        Required when ``Hydrological_model_indicator == 2``; not needed,
         and ignored (χ = 1), when ``Hydrological_model_indicator == 1``.
-    theta_files_dir : str or Path
-        Folder with the water content files ``Theta_T{t}Z{z}.h5``. Required
-        when ``Strength_variation_with_theta == 2``.
     top_or_bottom_indicator : {1, 2}
         1 = report shallowest failure depth; 2 = deepest.
     Theta_s, Theta_r : float
         Saturated and residual volumetric water contents (−). Required when
-        ``Strength_variation_with_theta`` is 2 or 3.
-    Coordinate_Reference_System : str
-        EPSG string for shapefile export (e.g. ``"EPSG:32610"``).
-    dem_file : str, Path or file-like
-        Required. Esri ASCII grid (``.asc``) of the DEM loaded onto the grid:
-        a path, or an open text stream holding its content. Its header
-        (``ncols``, ``nrows``, ``cellsize``, lower-left corner or center) is
-        used to compute the easting / northing of every cell center, and its
-        ``cellsize`` is the cell size (m) used for landslide areas, volumes
-        and shapefile polygons (read automatically from the header). ``nrows``
-        and ``ncols`` must match ``grid.shape``, and ``cellsize`` must equal
-        ``grid.dx`` and ``grid.dy``; this is checked.
-    output_dir : str or Path
-        Folder the output files (shapefiles and Excel workbooks) are written
-        into; created if it does not exist.
+        ``Strength_variation_with_theta == 2``.
 
     Pore pressure heads and water contents given as grid fields (either
-    indicator = 3) must be node fields of shape
+    indicator = 2) must be node fields of shape
     ``(number_of_nodes, Depth_points)`` holding floating-point values (any
     float dtype, e.g. float64 or float32, is used as it is).
 
     The number of time steps is not a parameter: it is 1 with a constant Ru
-    (``Hydrological_model_indicator = 1``), the number of time steps of the
-    HDF5 files found in ``hydro_files_dir`` (indicator 2), and, with grid
-    fields written by a coupled component (indicator 3), the number of times
+    (``Hydrological_model_indicator = 1``) and, with pore pressure heads
+    given as a grid field (indicator 2), the number of times
     :meth:`run_one_step` is called (see :attr:`number_of_time_steps`).
 
     Attributes
@@ -634,9 +470,9 @@ class CrisisComponent(Component):
     current_time_index : int
         Index of the *next* time step that will be run by ``run_one_step``.
     number_of_time_steps : int or None
-        Number of time steps of the run: 1 with a constant Ru, the number of
-        time steps of the HDF5 files with indicator 2, ``None`` (no fixed
-        number) with indicator 3.
+        Number of time steps of the run: 1 with a constant Ru, ``None`` (no
+        fixed number) with pore pressure heads given as a grid field
+        (indicator 2).
 
     """
 
@@ -720,24 +556,75 @@ class CrisisComponent(Component):
             "doc": (
                 "Pore pressure head at each node and depth layer, shape "
                 "(number_of_nodes, Depth_points), layers ordered shallow to deep. "
-                "Written by the component when Hydrological_model_indicator is 1 "
-                "(from Ru) or 2 (from the HDF5 files); read, and required, when it "
-                "is 3."
+                "Written by the component (from Ru) when "
+                "Hydrological_model_indicator is 1; read, and required, when it "
+                "is 2."
             ),
         },
         # volumetric water content at each node and depth layer
         "soil_water__volume_fraction": {
             "dtype": float,
-            "intent": "inout",
+            "intent": "in",
             "optional": True,
             "units": "-",
             "mapping": "node",
             "doc": (
                 "Volumetric water content at each node and depth layer, shape "
                 "(number_of_nodes, Depth_points), layers ordered shallow to deep. "
-                "Written by the component when Strength_variation_with_theta is 2 "
-                "(from the HDF5 files); read, and required, when it is 3. Not used "
-                "when it is 1 or when Hydrological_model_indicator is 1."
+                "Read, and required, when Strength_variation_with_theta is 2. Not "
+                "used when it is 1 or when Hydrological_model_indicator is 1."
+            ),
+        },
+        # ── Soil strength (input, Strength_indicator = 2 only) ────────────────
+        # One value per node and depth layer, like the hydrology fields.
+        "soil__effective_cohesion": {
+            "dtype": float,
+            "intent": "in",
+            "optional": True,
+            "units": "kPa",
+            "mapping": "node",
+            "doc": (
+                "Effective cohesion at each node and depth layer, shape "
+                "(number_of_nodes, Depth_points), layers ordered shallow to deep. "
+                "Required when Strength_indicator is 2."
+            ),
+        },
+        "soil__internal_friction_angle": {
+            "dtype": float,
+            "intent": "in",
+            "optional": True,
+            "units": "degrees",
+            "mapping": "node",
+            "doc": (
+                "Effective friction angle at each node and depth layer, shape "
+                "(number_of_nodes, Depth_points), layers ordered shallow to deep. "
+                "Required when Strength_indicator is 2."
+            ),
+        },
+        # ── Earthquake (input, Triggering_Indicator = 2 only) ─────────────────
+        # peak ground acceleration at each node
+        "earthquake__peak_ground_acceleration": {
+            "dtype": float,
+            "intent": "in",
+            "optional": True,
+            "units": "g",
+            "mapping": "node",
+            "doc": (
+                "Peak ground acceleration of the earthquake. Required when "
+                "Triggering_Indicator is 2."
+            ),
+        },
+        # peak ground velocity at each node
+        "earthquake__peak_ground_velocity": {
+            "dtype": float,
+            "intent": "in",
+            "optional": True,
+            "units": "cm/s",
+            "mapping": "node",
+            "doc": (
+                "Peak ground velocity of the earthquake. Required when "
+                "Triggering_Indicator is 2 with Seismic_displacement_model 4, or "
+                "2 and 3 with Rathje_method 2."
             ),
         },
         # ── Outputs ───────────────────────────────────────────────────────────
@@ -839,13 +726,13 @@ class CrisisComponent(Component):
         pressure_head : str, optional
             Node field holding the pore pressure heads (m), shape
             ``(number_of_nodes, Depth_points)``. Written by the component when
-            ``Hydrological_model_indicator`` is 1 or 2; must exist on the
-            grid when it is 3. Defaults to ``"soil_water__pressure_head"``.
+            ``Hydrological_model_indicator`` is 1; must exist on the grid
+            when it is 2. Defaults to ``"soil_water__pressure_head"``.
         water_content : str, optional
             Node field holding the volumetric water contents (-), shape
-            ``(number_of_nodes, Depth_points)``. Written by the component when
-            ``Strength_variation_with_theta`` is 2; must exist on the grid
-            when it is 3. Defaults to ``"soil_water__volume_fraction"``.
+            ``(number_of_nodes, Depth_points)``. Must exist on the grid when
+            ``Strength_variation_with_theta`` is 2. Defaults to
+            ``"soil_water__volume_fraction"``.
 
         Raises
         ------
@@ -853,9 +740,12 @@ class CrisisComponent(Component):
             If *grid* is not a ``RasterModelGrid``.
         KeyError
             If the slope, drainage-area or flow-direction field does not
-            exist on the grid, or if ``Hydrological_model_indicator == 3``
-            (``Strength_variation_with_theta == 3``) and the pore pressure head
-            (water content) field does not exist on the grid.
+            exist on the grid, or if ``Hydrological_model_indicator == 2``
+            (``Strength_variation_with_theta == 2``) and the pore pressure head
+            (water content) field does not exist on the grid, or if an
+            earthquake field the seismic model needs (peak ground
+            acceleration or velocity), or with ``Strength_indicator == 2`` a
+            soil strength field, does not exist on the grid.
         TypeError
             If a pore pressure head / water content field used by the component
             does not hold floating-point values (any float dtype, e.g.
@@ -865,20 +755,10 @@ class CrisisComponent(Component):
         ValueError
             If a key the settings need is missing from ``params``, or a choice
             key has a value that is not allowed (checked first, by
-            :func:`check_params`, which lists every such key); if the header of
-            ``dem_file`` does not match the grid (number of rows/columns, or a
-            ``cellsize`` different from the grid spacing ``grid.dx`` /
-            ``grid.dy``); if a pore pressure head / water content field does
-            not have the shape ``(number_of_nodes, Depth_points)``; or, with
-            HDF5 files (indicator 2), if a time step has depth layers beyond
-            ``Depth_points``, if the water content files do not have the same
-            time steps as the pore pressure head files, or if
-            ``Earthquake_time_point`` is not one of the time steps of the run.
-        FileNotFoundError
-            If a file given in ``params`` (e.g. ``dem_file``) cannot be found,
-            or, with HDF5 files (indicator 2), if the folder holds no pore
-            pressure head (water content) files, a time step is missing (a
-            gap), or a time step is missing one of its depth layers.
+            :func:`check_params`, which lists every such key); if the grid
+            cells are not square (``grid.dx != grid.dy``); if a pore pressure
+            head / water content field does not have the shape
+            ``(number_of_nodes, Depth_points)``.
 
         Examples
         --------
@@ -904,14 +784,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -932,54 +805,21 @@ class CrisisComponent(Component):
         >>> crisis.current_time_index
         0
 
-        The easting / northing of every cell center is computed from the
-        header of ``dem_file``. A header giving the outer corner of the
-        lower-left cell (``xllcorner`` / ``yllcorner``) is shifted by half a
-        cell; row 0 is the southern-most row, so northing increases with the
-        row index.
-
-        >>> params["dem_file"] = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcorner 500000.0\\n"
-        ...     "yllcorner 4000000.0\\ncellsize 1.0\\n"
-        ... )
-        >>> crisis = CrisisComponent(grid, params)
-        >>> crisis._x[:3].tolist()
-        [500000.5, 500001.5, 500002.5]
-        >>> crisis._y.tolist()
-        [4000000.5, 4000001.5, 4000002.5]
-
-        A header that does not match the grid is rejected.
-
-        >>> params["dem_file"] = io.StringIO(
-        ...     "ncols 50\\nnrows 3\\nxllcorner 500000.0\\n"
-        ...     "yllcorner 4000000.0\\ncellsize 1.0\\n"
-        ... )
-        >>> CrisisComponent(grid, params)
-        Traceback (most recent call last):
-        ...
-        ValueError: dem_file has 3 rows x 50 columns, but the grid has 3 x 100.
-
-        The cell size is read automatically from the ``cellsize`` line of the
-        ``dem_file`` header, and must be the grid spacing.
+        The cell size is the grid spacing, and the easting / northing of
+        every cell center are the grid's node coordinates: one x per column
+        and one y per row (row 0 is the southern-most row).
 
         >>> crisis._Cell_size
         1.0
-        >>> params["dem_file"] = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\n"
-        ...     "yllcenter 0.0\\ncellsize 2.0\\n"
-        ... )
-        >>> CrisisComponent(grid, params)
-        Traceback (most recent call last):
-        ...
-        ValueError: dem_file cellsize (2.0) does not match the grid spacing
-        (dx = 1.0, dy = 1.0).
+        >>> crisis._x[:3].tolist()
+        [0.0, 1.0, 2.0]
+        >>> crisis._y.tolist()
+        [0.0, 1.0, 2.0]
 
         With a constant Ru (``Hydrological_model_indicator = 1``) there is no
         water content: Bishop χ = 1, and ``Strength_variation_with_theta`` is
-        ignored (no water content file is read, no water content field is
-        created).
+        ignored (no water content field is read or created).
 
-        >>> params["dem_file"] = dem_file
         >>> params["Strength_variation_with_theta"] = 2
         >>> crisis = CrisisComponent(grid, params)
         Hydrological_model_indicator = 1 (constant Ru): Bishop chi = 1,
@@ -991,32 +831,31 @@ class CrisisComponent(Component):
         number of time steps is never a parameter).
 
         >>> params["Strength_variation_with_theta"] = 1
-        >>> params["dem_file"] = dem_file
         >>> CrisisComponent(grid, params).number_of_time_steps
         1
 
         Before anything else, :func:`check_params` checks that every key the
         settings need is given, with an allowed value (no parameter has a
         default value). Every indicator starts at 1; the hydrological model
-        indicator must be 1, 2 or 3:
+        indicator must be 1 or 2:
 
         >>> params["Hydrological_model_indicator"] = 0
         >>> CrisisComponent(grid, params)
         Traceback (most recent call last):
         ...
         ValueError: Missing or invalid entries in params:
-          - Hydrological_model_indicator must be 1, 2 or 3, not 0
+          - Hydrological_model_indicator must be 1 or 2, not 0
 
-        and a key needed by the settings, such as the 3D strength files with
-        ``Strength_indicator = 2``, must be given:
+        and a key needed by the settings, such as the cohesion ``c`` with
+        ``Strength_indicator = 1``, must be given:
 
         >>> params["Hydrological_model_indicator"] = 1
-        >>> params["Strength_indicator"] = 2
+        >>> params["c"] = None
         >>> CrisisComponent(grid, params)
         Traceback (most recent call last):
         ...
         ValueError: Missing or invalid entries in params:
-          - cohesion_3d_file, phi_3d_file are missing (required when Strength_indicator = 2)
+          - c is missing (required when Strength_indicator = 1)
         """
 
         # ── Parameter check ───────────────────────────────────────────────────
@@ -1038,7 +877,12 @@ class CrisisComponent(Component):
         # field would leave the coupled component writing into an array the grid no
         # longer holds. Integer fields are rejected by _layer_field_to_3d.
         info = None
-        for name in ("soil_water__pressure_head", "soil_water__volume_fraction"):
+        for name in (
+            "soil_water__pressure_head",
+            "soil_water__volume_fraction",
+            "soil__effective_cohesion",
+            "soil__internal_friction_angle",
+        ):
             if grid.has_field(name, at="node"):
                 if info is None:
                     info = {key: dict(entry) for key, entry in self._info.items()}
@@ -1108,36 +952,20 @@ class CrisisComponent(Component):
         # convert Landlab receiver nodes to the D8 codes (1-128) used by the core
         self._FD_Mat = self._build_fd_mat_from_landlab(grid, flow_direction)
 
-        # ── Coordinates (easting / northing) and cell size ────────────────────
-        # Computed from the header of the ASCII DEM (params["dem_file"]) so the
-        # output shapefiles are placed in real-world projected coordinates.
-        # The header must describe the same grid as the Landlab grid.
-
-        dem_header = read_ascii_header(params["dem_file"])
-        if (dem_header["nrows"], dem_header["ncols"]) != (self._rows, self._clms):
+        # ── Cell size and coordinates (easting / northing) ────────────────────
+        # Both come from the grid: the cell size is the grid spacing (cells
+        # must be square, since areas and volumes use Cell_size²), and the
+        # coordinates are the node coordinates, one x per column and one y per
+        # row (row 0 = southern-most row). Create the grid with
+        # xy_of_lower_left to work in projected coordinates.
+        if not np.isclose(grid.dx, grid.dy):
             raise ValueError(
-                f"dem_file has {dem_header['nrows']} rows x {dem_header['ncols']} columns, "
-                f"but the grid has {self._rows} x {self._clms}."
+                "CrisisComponent needs square grid cells, but the grid has "
+                f"dx = {grid.dx} and dy = {grid.dy}."
             )
-
-        # the cell size is read automatically from the DEM header's cellsize;
-        # areas and volumes use it, so it must also be the grid spacing
-        self._Cell_size = float(dem_header["cellsize"])
-        if not (
-            np.isclose(grid.dx, self._Cell_size)
-            and np.isclose(grid.dy, self._Cell_size)
-        ):
-            raise ValueError(
-                f"dem_file cellsize ({self._Cell_size}) does not match the grid spacing "
-                f"(dx = {grid.dx}, dy = {grid.dy})."
-            )
-
-        # center of the lower-left cell, then one coordinate per column / row
-        # (row 0 = southern-most row, matching the Landlab grid)
-        xmin, ymin = lower_left_cell_center(dem_header)
-        self._x, self._y = compute_coordinate_vectors(
-            self._rows, self._clms, xmin, ymin, dem_header["cellsize"]
-        )
+        self._Cell_size = float(grid.dx)
+        self._x = grid.x_of_node[: self._clms].astype(np.float64)
+        self._y = grid.y_of_node[:: self._clms].astype(np.float64)
 
         # ── Depth discretization vector ───────────────────────────────────────
         # FS and Newmark displacement are evaluated at each depth for every cell
@@ -1152,8 +980,8 @@ class CrisisComponent(Component):
         )
 
         # ── Hydrology indicators and their grid fields ────────────────────────
-        # Pore pressure heads: 1 = constant Ru, 2 = HDF5 files, 3 = grid field.
-        # Water contents (Bishop χ): 1 = χ = 1, 2 = HDF5 files, 3 = grid field;
+        # Pore pressure heads: 1 = constant Ru, 2 = grid field.
+        # Water contents (Bishop χ): 1 = χ = 1, 2 = grid field;
         # not used with a constant Ru (χ = 1).
 
         # (both indicators were checked by check_params)
@@ -1175,41 +1003,8 @@ class CrisisComponent(Component):
 
         # ── Number of time steps (never a parameter) ──────────────────────────
         # 1: a constant Ru is steady state, a single time step;
-        # 2: the time steps of the HDF5 files (all steps found are run);
-        # 3: not fixed, as many as run_one_step is called (None)
-        if self._Hydro_indicator == 1:
-            self._number_of_time_steps = 1
-        elif self._Hydro_indicator == 2:
-            self._number_of_time_steps = _count_time_steps(
-                params["hydro_files_dir"], "Pressure_head", params["Depth_points"]
-            )
-            if self._Strength_variation_with_theta == 2:
-                theta_steps = _count_time_steps(
-                    params["theta_files_dir"], "Theta", params["Depth_points"]
-                )
-                if theta_steps != self._number_of_time_steps:
-                    raise ValueError(
-                        f"The water content files have {theta_steps} time step(s), but the "
-                        f"pore pressure head files have "
-                        f"{self._number_of_time_steps}: both must "
-                        "cover the same time steps."
-                    )
-            self._log(
-                f"Hydrological_model_indicator = 2: {self._number_of_time_steps} time step(s) "
-                f"found in the HDF5 files (T0 ... T{self._number_of_time_steps - 1})."
-            )
-        else:
-            self._number_of_time_steps = None
-            # water content files with a coupled component: check them now too
-            # (gaps, missing or extra layers); they cover this many time steps
-            if self._Strength_variation_with_theta == 2:
-                theta_steps = _count_time_steps(
-                    params["theta_files_dir"], "Theta", params["Depth_points"]
-                )
-                self._log(
-                    f"Strength_variation_with_theta = 2: {theta_steps} time step(s) found in "
-                    f"the water content files (T0 ... T{theta_steps - 1})."
-                )
+        # 2: not fixed, as many as run_one_step is called (None)
+        self._number_of_time_steps = 1 if self._Hydro_indicator == 1 else None
 
         # the earthquake must happen at one of the time steps of the run
         eq_t = params.get("Earthquake_time_point")
@@ -1228,19 +1023,17 @@ class CrisisComponent(Component):
         self._pressure_head_name = pressure_head
         self._water_content_name = water_content
 
-        # fields supplied by a coupled component must already be on the grid
+        # fields given as inputs must already be on the grid
         # (_layer_field_to_3d raises if a field is missing or has the wrong shape)
-        if self._Hydro_indicator == 3:
+        if self._Hydro_indicator == 2:
             self._layer_field_to_3d(pressure_head)
-        if self._Strength_variation_with_theta == 3:
+        if self._Strength_variation_with_theta == 2:
             self._layer_field_to_3d(water_content)
 
-        # fields written by this component: create them (or check an existing
-        # one has the right shape); NaN until the first time step fills them
-        if self._Hydro_indicator in (1, 2):
+        # with a constant Ru the component writes the pressure head field:
+        # create it (or check an existing one has the right shape)
+        if self._Hydro_indicator == 1:
             self._ensure_layer_field(pressure_head)
-        if self._Strength_variation_with_theta == 2:
-            self._ensure_layer_field(water_content)
 
         # a constant Ru gives the same pressure head at every time step:
         # Ru × (γ / γ_w) × z at every node (the core computes the same values)
@@ -1249,9 +1042,9 @@ class CrisisComponent(Component):
             self.grid.at_node[pressure_head][:] = Ru_head[np.newaxis, :]
 
         # ── Static seismic arrays (Triggering_Indicator == 2 only) ───────────
-        # PGA and PGV are spatial maps loaded once from HDF5 files (flipped on
-        # load by load_h5, like all raster files); rupture distance computed
-        # once from the fault plane geometry
+        # PGA and PGV are read once from their grid fields (Landlab node
+        # order, so reshape only, no flip); rupture distance computed once
+        # from the fault plane geometry
 
         # placeholders for earthquake-related arrays, filled in only if needed
         self._PGA_2D_array = None
@@ -1262,8 +1055,10 @@ class CrisisComponent(Component):
         # (check_params made sure every key this model needs is given)
         if params["Triggering_Indicator"] == 2:
 
-            # load peak ground acceleration map (g) from its HDF5 file
-            self._PGA_2D_array = load_h5(params["pga_file"])
+            # peak ground acceleration map (g), from its grid field
+            self._PGA_2D_array = self._seismic_field_to_2d(
+                "earthquake__peak_ground_acceleration", "Triggering_Indicator = 2"
+            )
 
             # which displacement model to use for slope failure under shaking,
             # and (Rathje models 2 and 3 only) which Rathje method
@@ -1273,8 +1068,12 @@ class CrisisComponent(Component):
             # PGV is needed by Rathje's PGAV method (models 2/3, method 2) and
             # by Bray & Macedo (model 4)
             if seismic_model == 4 or rathje_method == 2:
-                # load peak ground velocity map (cm/s) from its HDF5 file
-                self._PGV_2D_array = load_h5(params["pgv_file"])
+                # peak ground velocity map (cm/s), from its grid field
+                self._PGV_2D_array = self._seismic_field_to_2d(
+                    "earthquake__peak_ground_velocity",
+                    f"Seismic_displacement_model = {seismic_model}"
+                    + (" and Rathje_method = 2" if seismic_model in (2, 3) else ""),
+                )
 
             # the Rathje flexible and Bray & Macedo models (3, 4) also need the
             # distance from every cell to the fault rupture
@@ -1282,7 +1081,8 @@ class CrisisComponent(Component):
                 self._Rupture_2D_array = self._compute_rupture_distances(params)
 
         # ── Spatially variable strength arrays (Strength_indicator == 2 only) ─
-        # 3D arrays (rows × cols × Depth_points) loaded once from HDF5
+        # 3D arrays (rows × cols × Depth_points) read once from their layered
+        # grid fields (Landlab node order, so reshape only, no flip)
 
         # placeholders for soil-strength maps that vary by location and depth
         self._Cohesion_3D_array = None
@@ -1290,9 +1090,22 @@ class CrisisComponent(Component):
 
         # only load these if strength is set to vary spatially
         if params["Strength_indicator"] == 2:
-            # load cohesion (kPa) and friction angle (degrees) for every cell and depth
-            self._Cohesion_3D_array = load_h5(params["cohesion_3d_file"])
-            self._Phi_3D_array = load_h5(params["phi_3d_file"])
+            # cohesion (kPa) and friction angle (degrees) for every cell and depth
+            for name in ("soil__effective_cohesion", "soil__internal_friction_angle"):
+                if name not in self.grid.at_node:
+                    raise KeyError(
+                        f"Grid field {name!r} not found: it is required when "
+                        "Strength_indicator = 2. Add it to the grid before creating "
+                        "CrisisComponent, with shape (number_of_nodes, Depth_points) "
+                        f"= ({self.grid.number_of_nodes}, {len(self._Depths_vector)})."
+                    )
+            # astype makes float32 copies, so the fields are not modified
+            self._Cohesion_3D_array = self._layer_field_to_3d(
+                "soil__effective_cohesion"
+            ).astype(np.float32)
+            self._Phi_3D_array = self._layer_field_to_3d(
+                "soil__internal_friction_angle"
+            ).astype(np.float32)
 
         # ── Upslope flow map ──────────────────────────────────────────────────
         # Pre-build {cell: [upslope neighbors]} dict so BFS delineation does not
@@ -1301,20 +1114,11 @@ class CrisisComponent(Component):
         # build a lookup of "which cells flow into this cell" once, up front
         self._upslope_map = _build_upslope_map(self._FD_Mat)
 
-        # ── Output directory ──────────────────────────────────────────────────
-        # Shapefiles are written to output_dir after each time step; the
-        # Excel workbooks are written there by write_outputs() after a run
-
-        # the output folder, created now if it doesn't already exist
-        self._output_dir = Path(params["output_dir"])
-        self._output_dir.mkdir(parents=True, exist_ok=True)
-
         # ── State accumulator ─────────────────────────────────────────────────
-        # All arrays that change across time steps live here, in the structure
-        # expected by the Excel writers in _crisis_core (_save_individual_excel,
-        # _save_summary_excel).
+        # All arrays that change across time steps live here (see the state
+        # property); write them to files outside the component if needed.
         #   "all_times" rasters  — grid-shaped, updated in place each step
-        #   "with_time" vectors  — one entry appended per step, written to Excel
+        #   "with_time" vectors  — one entry appended per time step
         #   (they grow with every run_one_step call, so they always hold exactly
         #   the time steps run so far)
 
@@ -1388,7 +1192,7 @@ class CrisisComponent(Component):
         # ── General model settings ────────────────────────────────────────
         self._Gamma = params["Gamma"]  # soil unit weight (kN/m³)
         self._Gamma_W = Gamma_W  # unit weight of water (kN/m³)
-        # (_Cell_size, the grid cell size in m, was read from the DEM header above)
+        # (_Cell_size, the grid cell size in m, is the grid spacing, set above)
         self._Min_LD_area = params["Min_LD_area"]  # minimum landslide area (m²)
         self._top_bot = params[
             "top_or_bottom_indicator"
@@ -1399,9 +1203,6 @@ class CrisisComponent(Component):
         self._Triggering_Indicator = params["Triggering_Indicator"]
         # (_Hydro_indicator and _Strength_variation_with_theta were checked and
         # stored above, with the hydrology fields)
-        # a constant Ru is steady state: single-shapefile, no-time-step outputs
-        self._steady_state = self._Hydro_indicator == 1
-        self._CRS = params["Coordinate_Reference_System"]
 
         # ── Settings used only in some cases ──────────────────────────────
         # check_params made sure each one is given when the settings need it;
@@ -1413,10 +1214,10 @@ class CrisisComponent(Component):
         self._Ru = params.get("Ru")  # constant pore pressure coefficient, indicator 1
         self._Theta_s = params.get(
             "Theta_s"
-        )  # saturated water content, theta indicator 2 or 3
+        )  # saturated water content, theta indicator 2
         self._Theta_r = params.get(
             "Theta_r"
-        )  # residual water content, theta indicator 2 or 3
+        )  # residual water content, theta indicator 2
 
         # ── Seismic settings (Triggering_Indicator = 2) ───────────────────
         self._Earthquake_time_point = params.get("Earthquake_time_point")
@@ -1428,10 +1229,6 @@ class CrisisComponent(Component):
         self._Ts = params.get("Ts")  # models 3 and 4
         self._M = params.get("M")
 
-    # =============================================================================
-    # Public API
-    # =============================================================================
-
     # ─────────────────────────────────────────────────────────────────────────────
     # run_one_step — advance the simulation by one time step
     # ─────────────────────────────────────────────────────────────────────────────
@@ -1441,10 +1238,10 @@ class CrisisComponent(Component):
 
         Advances the internal time-step counter by one each call.  The first
         call corresponds to time-step index 0, the second to index 1, and so
-        on.  Time-varying HDF5 files (pore pressure heads, water contents) are
-        loaded by index; pore pressure head / water content grid fields written
-        by a coupled component (indicator = 3) are read as they are at the time
-        of the call, so that component must update them before each call.
+        on.  Pore pressure head / water content grid fields (indicator = 2)
+        are read as they are at the time of the call, so they must be updated
+        (by a coupled component, or from the output files of an external
+        hydrological model) before each call.
 
         Parameters
         ----------
@@ -1458,19 +1255,14 @@ class CrisisComponent(Component):
         ------
         RuntimeError
             If called more times than the run has time steps (1 with a
-            constant Ru, the number of time steps of the HDF5 files with
-            indicator 2; no limit with indicator 3).
-        FileNotFoundError
-            If ``Hydrological_model_indicator == 2`` and a pore pressure head
-            file, or ``Strength_variation_with_theta == 2`` and a water
-            content file, of the current time step cannot be found.
+            constant Ru; no limit with indicator 2).
         KeyError, TypeError
-            If a field supplied by a coupled component (indicator = 3) was
-            removed from the grid or no longer holds floating-point values.
+            If a field given as input (indicator = 2) was removed from the
+            grid or no longer holds floating-point values.
         ValueError
-            If ``Hydrological_model_indicator == 3`` or
-            ``Strength_variation_with_theta == 3`` and the field supplied by
-            the coupled component no longer has the shape
+            If ``Hydrological_model_indicator == 2`` or
+            ``Strength_variation_with_theta == 2`` and the field given as
+            input no longer has the shape
             ``(number_of_nodes, Depth_points)``.
 
         Examples
@@ -1501,14 +1293,7 @@ class CrisisComponent(Component):
         >>> Ru = 0.8
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -1546,12 +1331,12 @@ class CrisisComponent(Component):
         self._Area_Mat = self._Area_Mat[self._grid.nodes]
 
         # ── Time-step counter and bounds check ────────────────────────────────
-        # dt is unused: the internal counter selects the time step (and its files)
+        # dt is unused: the internal counter counts the time steps
         t = self._current_time_index
 
         # refuse to run past the time steps of the run (checked before the
         # reset, so the fields of the last step are kept)
-        # (no limit with a coupled component, indicator 3)
+        # (no limit with pore pressure heads given as a grid field, indicator 2)
         if self._number_of_time_steps is not None and t >= self._number_of_time_steps:
             raise RuntimeError(
                 f"run_one_step called {t + 1} times, but the run has "
@@ -1579,7 +1364,6 @@ class CrisisComponent(Component):
         Triggering_Indicator = self._Triggering_Indicator
         Strength_variation_with_theta = self._Strength_variation_with_theta
         Hydro_indicator = self._Hydro_indicator
-        CRS = self._CRS
 
         # Soil strength constants
         c = self._c
@@ -1705,7 +1489,7 @@ class CrisisComponent(Component):
 
         # ── Update cumulative registry ────────────────────────────────────────
         # Merge newly accepted landslides into the running cumulative lists and
-        # append per-timestep snapshots for Excel output
+        # append per-timestep snapshots (one entry per time step)
 
         # fold this step's new landslides into the running master list
         self._update_cumulative_registry(
@@ -1741,23 +1525,6 @@ class CrisisComponent(Component):
         ):
             self._state[key] = np.append(self._state[key], np.float32(value))
 
-        # ── Shapefile export ──────────────────────────────────────────────────
-        # One shapefile per time step with all cumulative landslide polygons
-        # (nothing is written until at least one landslide has formed); a
-        # steady-state run (constant Ru) writes a single Predicted_landslides.shp
-
-        # write out a shapefile of all landslides so far, for this time step
-        Modeled_landslides_shapefiles(
-            FID,
-            Cell_size,
-            self._x,
-            self._y,
-            t,
-            CRS,
-            str(self._output_dir),
-            file_name="Predicted_landslides.shp" if self._steady_state else None,
-        )
-
         # ── Update Landlab node fields ────────────────────────────────────────
         # Flatten 2D state arrays back to 1D for the Landlab grid
 
@@ -1768,111 +1535,6 @@ class CrisisComponent(Component):
 
         # move the internal counter to the next time step
         self._current_time_index += 1
-
-    # ─────────────────────────────────────────────────────────────────────────────
-    # write_outputs — write the Excel workbooks
-    # ─────────────────────────────────────────────────────────────────────────────
-
-    def write_outputs(self):
-        """Write the end-of-run Excel workbooks to ``output_dir``.
-
-        Writes ``Individual_landslides_with_time.xlsx`` and
-        ``Total_landslides_with_time.xlsx`` from the results accumulated so
-        far, with one column (individual) or one row (totals) per time step
-        run, labeled t=0, t=1, ... With a coupled component (indicator 3) and
-        an earthquake (``Triggering_Indicator = 2``), a notice is printed if
-        ``Earthquake_time_point`` was not reached. A steady-state run (constant Ru,
-        ``Hydrological_model_indicator = 1``) has no time steps: it writes
-        ``Individual_landslides.xlsx`` (one column of landslides per sheet)
-        and ``Total_landslides.xlsx`` (a single row) instead. The
-        ``Triggering_Cells`` indices are row-major indices in the row order of
-        the ASCII DEM file (north-up, row 0 = northern edge):
-        ``row * ncols + col``, counting rows from the top. The per-step
-        shapefiles are written by :meth:`run_one_step`.
-
-        Examples
-        --------
-        Write the workbooks of a steady-state run (constant Ru) on a small
-        grid that is steep only in its northern half, and check that every
-        triggering cell lies in the top (northern) rows of the DEM file.
-
-        >>> import os, tempfile
-        >>> import numpy as np, pandas as pd
-        >>> from landlab import RasterModelGrid
-        >>> from landlab.components import FlowAccumulator
-        >>> from landlab.components import CrisisComponent
-        >>> grid = RasterModelGrid((6, 20), xy_spacing=1.0)
-        >>> rate = np.where(grid.y_of_node >= 3, 0.9, 0.1)  # steep north half
-        >>> _ = grid.add_field(
-        ...     "topographic__elevation", rate * grid.x_of_node, at="node"
-        ... )
-        >>> _ = grid.add_field(
-        ...     "topographic__slope",
-        ...     np.degrees(grid.calc_slope_at_node("topographic__elevation")),
-        ...     at="node",
-        ... )
-        >>> FlowAccumulator(grid, flow_director="FlowDirectorD8").run_one_step()
-        >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 20\\nnrows 6\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
-        >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
-        ...     "Gamma": 22.0,
-        ...     "z_min": 0.0,
-        ...     "z_max": 2.0,
-        ...     "Depth_points": 9,
-        ...     "Min_LD_area": 4.0,
-        ...     "top_or_bottom_indicator": 1,
-        ...     "Triggering_Indicator": 1,
-        ...     "Hydrological_model_indicator": 1,
-        ...     "Ru": 0.4,
-        ...     "Strength_variation_with_theta": 1,
-        ...     "Theta_s": 0.45,
-        ...     "Theta_r": 0.1,
-        ...     "Strength_indicator": 1,
-        ...     "c": 2.0,
-        ...     "Phi": 30.0,
-        ... }
-        >>> crisis = CrisisComponent(grid, params)
-        >>> crisis.run_one_step()
-        >>> crisis.write_outputs()
-        >>> sorted(f for f in os.listdir(folder) if f.endswith((".xlsx", ".shp")))
-        ['Individual_landslides.xlsx', 'Predicted_landslides.shp', 'Total_landslides.xlsx']
-        >>> cells = pd.read_excel(
-        ...     os.path.join(folder, "Individual_landslides.xlsx"),
-        ...     sheet_name="Triggering_Cells",
-        ... )["Triggering cell"]
-        >>> file_rows = cells.to_numpy() // 20  # row in the DEM file, 0 = top
-        >>> bool(len(file_rows) > 0 and file_rows.max() < 3)
-        True
-        """
-        rows_cols = (self._rows, self._clms)
-
-        # with a coupled component the number of time steps is not fixed, so the
-        # earthquake time step may never have been reached: say so
-        if (
-            self._Triggering_Indicator == 2
-            and self._number_of_time_steps is None
-            and self._Earthquake_time_point >= self._current_time_index
-        ):
-            self._log(
-                f"Earthquake_time_point = {self._Earthquake_time_point} was not reached "
-                f"({self._current_time_index} time step(s) run): no seismic displacement "
-                "was computed."
-            )
-
-        # per-landslide workbook (triggering-cell indices converted to rows from north to south)
-        _save_individual_excel(
-            self._state, self._output_dir, rows_cols, steady_state=self._steady_state
-        )
-        # totals workbook (one row per time step, or a single row when steady state)
-        _save_summary_excel(
-            self._state, self._output_dir, steady_state=self._steady_state
-        )
 
     # =============================================================================
     # Properties
@@ -1907,14 +1569,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -1969,14 +1624,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -2031,14 +1679,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -2111,16 +1752,7 @@ class CrisisComponent(Component):
         >>> grid.status_at_node[outlet_id] = grid.BC_NODE_IS_FIXED_VALUE
         >>> fa = FlowAccumulator(grid, runoff_rate=1)
         >>> fa.run_one_step()
-        >>> import os, tempfile
-        >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -2152,11 +1784,9 @@ class CrisisComponent(Component):
         """int or None : Number of time steps of the run.
 
         The number of time steps is never a parameter. It is 1 with a
-        constant Ru (``Hydrological_model_indicator = 1``), the number of
-        time steps of the HDF5 files found in ``hydro_files_dir`` (indicator
-        2), and ``None`` with grid fields written by a coupled component
-        (indicator 3): the run then has as many time steps as
-        :meth:`run_one_step` is called.
+        constant Ru (``Hydrological_model_indicator = 1``), and ``None`` with
+        pore pressure heads given as a grid field (indicator 2): the run then
+        has as many time steps as :meth:`run_one_step` is called.
 
         Examples
         --------
@@ -2182,14 +1812,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -2206,8 +1829,8 @@ class CrisisComponent(Component):
         >>> CrisisComponent(grid, params).number_of_time_steps
         1
 
-        With pore pressure heads written on the grid by a coupled component
-        (indicator 3), the number of time steps is not fixed:
+        With pore pressure heads given as a grid field (indicator 2), the
+        number of time steps is not fixed:
 
         >>> _ = grid.add_field(
         ...     "soil_water__pressure_head",
@@ -2216,7 +1839,7 @@ class CrisisComponent(Component):
         ...     clobber=True,
         ... )
         >>> params.update(
-        ...     {"Hydrological_model_indicator": 3, "Strength_variation_with_theta": 1}
+        ...     {"Hydrological_model_indicator": 2, "Strength_variation_with_theta": 1}
         ... )
         >>> CrisisComponent(grid, params).number_of_time_steps is None
         True
@@ -2260,14 +1883,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -2352,14 +1968,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -2449,14 +2058,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -2557,11 +2159,7 @@ class CrisisComponent(Component):
           * 1: ``None``; the core derives the pressure head from ``Ru``
             (the ``soil_water__pressure_head`` field was filled with the same
             values by ``__init__``).
-          * 2: read from ``Pressure_head_T{t}Z{z}.h5`` in ``hydro_files_dir``,
-            each file flipped by ``load_h5``
-            (rows from north to south -> Landlab's row order), each layer
-            capped at its depth, and written to the pore pressure head field.
-          * 3: read from the pore pressure head field (no flip: the field is in
+          * 2: read from the pore pressure head field (no flip: the field is in
             Landlab's node order), each layer capped at its depth. The field
             itself is not modified.
 
@@ -2570,9 +2168,7 @@ class CrisisComponent(Component):
 
           * 1, or ``Hydrological_model_indicator == 1``: ``None`` (Bishop χ = 1,
             no water content needed).
-          * 2: read from ``Theta_T{t}Z{z}.h5`` in ``theta_files_dir``, each
-            file flipped by ``load_h5``, and written to the water content field.
-          * 3: read from the water content field (no flip). The field itself
+          * 2: read from the water content field (no flip). The field itself
             is not modified.
 
         Parameters
@@ -2591,12 +2187,9 @@ class CrisisComponent(Component):
 
         Raises
         ------
-        FileNotFoundError
-            If a pore pressure head or water content file of time step *t* is
-            required but not found.
         ValueError
-            If a pore pressure head / water content field supplied by a coupled
-            component does not have the shape ``(number_of_nodes, Depth_points)``.
+            If a pore pressure head / water content field given as input
+            does not have the shape ``(number_of_nodes, Depth_points)``.
 
         Examples
         --------
@@ -2626,14 +2219,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -2662,65 +2248,10 @@ class CrisisComponent(Component):
         >>> "soil_water__volume_fraction" in grid.at_node
         False
 
-        Pressure heads and water contents from HDF5 files
-        (``Hydrological_model_indicator=2``, ``Strength_variation_with_theta=2``).
-        The files store their rows from north to south: here the first row
-        of every file (the northern edge) has a pressure head of 5 m and a
-        water content of 0.4, the other rows -1 m and 0.2. After the flip,
-        that row is Landlab's last row (row 2, y = 2 m); each layer's pressure
-        head is capped at its depth.
-
-        >>> import h5py
-        >>> north_first_head = np.full((3, 100), -1.0)
-        >>> north_first_head[0] = 5.0
-        >>> north_first_theta = np.full((3, 100), 0.2)
-        >>> north_first_theta[0] = 0.4
-        >>> for z in range(1, 9):
-        ...     with h5py.File(
-        ...         os.path.join(folder, f"Pressure_head_T0Z{z}.h5"), "w"
-        ...     ) as f:
-        ...         _ = f.create_dataset("data", data=north_first_head)
-        ...     with h5py.File(os.path.join(folder, f"Theta_T0Z{z}.h5"), "w") as f:
-        ...         _ = f.create_dataset("data", data=north_first_theta)
-        ...
-        >>> params.update(
-        ...     {
-        ...         "Hydrological_model_indicator": 2,
-        ...         "hydro_files_dir": folder,
-        ...         "Strength_variation_with_theta": 2,
-        ...         "theta_files_dir": folder,
-        ...     }
-        ... )
-        >>> crisis = CrisisComponent(grid, params)
-        Hydrological_model_indicator = 2: 1 time step(s) found in the HDF5 files (T0 ... T0).
-        >>> theta_3d, pressures_3d = crisis._calc_hydrology(0, params)
-        >>> pressures_3d.shape
-        (3, 100, 8)
-        >>> pressures_3d[:, 0, 0].tolist(), pressures_3d[
-        ...     :, 0, 7
-        ... ].tolist()  # rows 0 (south) .. 2 (north)
-        ([-1.0, -1.0, 0.125], [-1.0, -1.0, 1.875])
-        >>> theta_3d[:, 0, 0].tolist()
-        [0.20000000298023224, 0.20000000298023224, 0.4000000059604645]
-
-        The capped pressure heads and the water contents are written to the
-        grid fields, one row per node. Node 200 is the first node of grid row
-        2, the northern edge (y = 2 m):
-
-        >>> float(grid.y_of_node[200])
-        2.0
-        >>> grid.at_node["soil_water__pressure_head"][200].tolist()
-        [0.125, 0.375, 0.625, 0.875, 1.125, 1.375, 1.625, 1.875]
-        >>> grid.at_node["soil_water__pressure_head"][0].tolist() == [-1.0] * 8
-        True
-        >>> np.round(
-        ...     grid.at_node["soil_water__volume_fraction"][[0, 200], 0], 3
-        ... ).tolist()
-        [0.2, 0.4]
-
-        Pressure heads and water contents from grid fields written by a
-        coupled Landlab component (``Hydrological_model_indicator=3``,
-        ``Strength_variation_with_theta=3``). The fields are in Landlab's node
+        Pressure heads and water contents from grid fields, written by a
+        coupled Landlab component or from the output files of an external
+        hydrological model (``Hydrological_model_indicator=2``,
+        ``Strength_variation_with_theta=2``). The fields are in Landlab's node
         order, so they are only reshaped, never flipped: here the pressure
         head of every layer equals the node's y (row 0 = 0 m ... row 2 = 2 m)
         and the water content is 0.1 + 0.1 y.
@@ -2729,11 +2260,13 @@ class CrisisComponent(Component):
         ...     v[:, np.newaxis], 8, axis=1
         ... )  # same value in all 8 layers
         >>> grid.at_node["soil_water__pressure_head"][:] = layers_of(grid.y_of_node)
-        >>> grid.at_node["soil_water__volume_fraction"][:] = layers_of(
-        ...     0.1 + 0.1 * grid.y_of_node
+        >>> _ = grid.add_field(
+        ...     "soil_water__volume_fraction",
+        ...     layers_of(0.1 + 0.1 * grid.y_of_node),
+        ...     at="node",
         ... )
         >>> params.update(
-        ...     {"Hydrological_model_indicator": 3, "Strength_variation_with_theta": 3}
+        ...     {"Hydrological_model_indicator": 2, "Strength_variation_with_theta": 2}
         ... )
         >>> crisis = CrisisComponent(grid, params)
         >>> theta_3d, pressures_3d = crisis._calc_hydrology(0, params)
@@ -2752,56 +2285,20 @@ class CrisisComponent(Component):
         """
 
         # ── Shortcuts ─────────────────────────────────────────────────────────
-        # number of depth layers
-        Depth_points = params["Depth_points"]
-        # where the pore pressure heads come from: 1 = Ru, 2 = HDF5 files, 3 = grid field
+        # where the pore pressure heads come from: 1 = Ru, 2 = grid field
         Hydro_ind = self._Hydro_indicator
-        # where the water contents come from: 1 = not used, 2 = HDF5 files, 3 = grid field
+        # where the water contents come from: 1 = not used, 2 = grid field
         # (already set to 1 by __init__ for a constant Ru)
         Theta_var = self._Strength_variation_with_theta
-
-        # ── File paths (only used with indicator = 2, the HDF5 files) ─────────
-
-        # folder to look in for pore pressure head files
-        def hydro_dir():
-            return Path(params["hydro_files_dir"])
-
-        # folder to look in for water content files
-        def theta_dir():
-            return Path(params["theta_files_dir"])
 
         # ── Volumetric water content — Theta_3D ───────────────────────────────
         # Theta_var == 1: Bishop χ = 1, no water content needed
         Theta_3D = None
 
         if Theta_var == 2:
-            # load water content HDF5 files from an external hydrological model
-            folder = theta_dir()
-            missing = [
-                d + 1
-                for d in range(Depth_points)
-                if not (folder / f"Theta_T{t}Z{d + 1}.h5").exists()
-            ]
-            if missing:
-                raise FileNotFoundError(
-                    f"Strength_variation_with_theta = 2, but the water content file "
-                    f"Theta_T{t}Z{missing[0]}.h5 was not found in {folder!r}. Expected "
-                    f"Theta_T{t}Z1.h5 ... Theta_T{t}Z{Depth_points}.h5 for time step {t}."
-                )
-            # load one file per depth layer into a 3D array
-            # (load_h5 flips each file, rows from north to south, to Landlab's row order)
-            Theta_3D = np.zeros(
-                (self._rows, self._clms, Depth_points), dtype=np.float32
-            )
-            for d in range(Depth_points):
-                Theta_3D[:, :, d] = load_h5(folder / f"Theta_T{t}Z{d + 1}.h5")
-            # store this step's water contents on the grid (no flip: same row order)
-            self._write_layer_field(self._water_content_name, Theta_3D)
-
-        elif Theta_var == 3:
-            # water contents written on the grid by a coupled component: Landlab
-            # node order already, so reshape only (no flip); astype makes a copy,
-            # so the field is not modified
+            # water contents given as a grid field: Landlab node order already,
+            # so reshape only (no flip); astype makes a copy, so the field is
+            # not modified
             Theta_3D = self._layer_field_to_3d(self._water_content_name).astype(
                 np.float32
             )
@@ -2814,36 +2311,9 @@ class CrisisComponent(Component):
         Pressures_3D = None
 
         if Hydro_ind == 2:
-            # load pore pressure head HDF5 files from an external hydrological model
-            folder = hydro_dir()
-            missing = [
-                d + 1
-                for d in range(Depth_points)
-                if not (folder / f"Pressure_head_T{t}Z{d + 1}.h5").exists()
-            ]
-            if missing:
-                raise FileNotFoundError(
-                    f"Hydrological_model_indicator = 2, but the pore pressure head file "
-                    f"Pressure_head_T{t}Z{missing[0]}.h5 was not found in {folder!r}. Expected "
-                    f"Pressure_head_T{t}Z1.h5 ... Pressure_head_T{t}Z{Depth_points}.h5 for "
-                    f"time step {t}."
-                )
-            # load one file per depth layer, capping pressure at that layer's depth
-            # (load_h5 flips each file, rows from north to south, to Landlab's row order)
-            Pressures_3D = np.zeros(
-                (self._rows, self._clms, Depth_points), dtype=np.float32
-            )
-            for d in range(Depth_points):
-                P2D = load_h5(folder / f"Pressure_head_T{t}Z{d + 1}.h5")
-                Pressures_3D[:, :, d] = np.minimum(P2D, self._Depths_vector[d])
-            # store this step's capped pressure heads on the grid (no flip: same row order)
-            self._write_layer_field(self._pressure_head_name, Pressures_3D)
-
-        elif Hydro_ind == 3:
-            # pore pressure heads written on the grid by a coupled component: Landlab
-            # node order already, so reshape only (no flip). Each layer is capped
-            # at its depth, like indicator = 2 (HDF5 files); np.minimum returns a new array,
-            # so the field is not modified.
+            # pore pressure heads given as a grid field: Landlab node order
+            # already, so reshape only (no flip). Each layer is capped at its
+            # depth; np.minimum returns a new array, so the field is not modified.
             P3D = self._layer_field_to_3d(self._pressure_head_name).astype(np.float32)
             Pressures_3D = np.minimum(
                 P3D, self._Depths_vector[np.newaxis, np.newaxis, :]
@@ -2896,7 +2366,7 @@ class CrisisComponent(Component):
         Examples
         --------
         Same setup as :meth:`run_one_step`, with pore pressure heads given on
-        the grid by a coupled component (``Hydrological_model_indicator = 3``):
+        the grid (``Hydrological_model_indicator = 2``):
         here, each node's pressure head is its node number in layer 0 and
         minus its node number in layer 1 (``Depth_points = 2``).
 
@@ -2919,14 +2389,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.5,
         ...     "z_max": 1.0,
@@ -2934,7 +2397,7 @@ class CrisisComponent(Component):
         ...     "Min_LD_area": 12.0,
         ...     "top_or_bottom_indicator": 1,
         ...     "Triggering_Indicator": 1,
-        ...     "Hydrological_model_indicator": 3,
+        ...     "Hydrological_model_indicator": 2,
         ...     "Strength_variation_with_theta": 1,
         ...     "Theta_s": 0.45,
         ...     "Theta_r": 0.1,
@@ -2966,8 +2429,8 @@ class CrisisComponent(Component):
         Traceback (most recent call last):
         ...
         KeyError: "Grid field 'no_such_field' not found. With
-        Hydrological_model_indicator = 3 (pore pressure heads) or
-        Strength_variation_with_theta = 3 (water contents), add it to the grid
+        Hydrological_model_indicator = 2 (pore pressure heads) or
+        Strength_variation_with_theta = 2 (water contents), add it to the grid
         before creating CrisisComponent, with shape (number_of_nodes,
         Depth_points) = (300, 2)."
         >>> _ = grid.add_field("three_layers", np.zeros((300, 3)), at="node")
@@ -3005,8 +2468,8 @@ class CrisisComponent(Component):
         # the field must exist on the grid
         if name not in self.grid.at_node:
             raise KeyError(
-                f"Grid field {name!r} not found. With Hydrological_model_indicator = 3 "
-                "(pore pressure heads) or Strength_variation_with_theta = 3 (water contents), "
+                f"Grid field {name!r} not found. With Hydrological_model_indicator = 2 "
+                "(pore pressure heads) or Strength_variation_with_theta = 2 (water contents), "
                 "add it to the grid before creating CrisisComponent, with shape "
                 f"(number_of_nodes, Depth_points) = ({n_nodes}, {n_dep})."
             )
@@ -3034,95 +2497,20 @@ class CrisisComponent(Component):
         # node i -> (i // ncols, i % ncols): row-major reshape, no flip, no copy
         return values.reshape(self._rows, self._clms, n_dep)
 
-    # writes a (nrows, ncols, Depth_points) array into a layered node field
-    def _write_layer_field(self, name, array_3d):
-        """Write a (nrows, ncols, Depth_points) array into the layered node field *name*.
-
-        The reverse of :meth:`_layer_field_to_3d`: cell ``(row, col)`` goes to
-        node ``row * ncols + col`` (row-major reshape, no flip). The field is
-        updated in place.
-
-        Examples
-        --------
-        Called by :meth:`_calc_hydrology` for indicator = 2 (HDF5 files); see its
-        examples. On its own (same setup as :meth:`_layer_field_to_3d`):
-
-        >>> import numpy as np
-        >>> from landlab import RasterModelGrid
-        >>> from landlab.components import FlowAccumulator
-        >>> from landlab.components import CrisisComponent
-        >>> nrows, ncols = 3, 100
-        >>> dx = 1.0  # grid spacing (m)
-        >>> grid = RasterModelGrid((nrows, ncols), xy_spacing=dx)
-        >>> slope = 0.9  # rise per unit run
-        >>> elevation = slope * grid.x_of_node
-        >>> _ = grid.add_field("topographic__elevation", elevation, at="node")
-        >>> s = grid.add_zeros("topographic__slope", at="node")
-        >>> s[:] = np.degrees(grid.calc_slope_at_node("topographic__elevation"))
-        >>> grid.set_closed_boundaries_at_grid_edges(True, True, True, True)
-        >>> outlet_id = grid.nodes_at_left_edge[1]
-        >>> grid.status_at_node[outlet_id] = grid.BC_NODE_IS_FIXED_VALUE
-        >>> fa = FlowAccumulator(grid, runoff_rate=1)
-        >>> fa.run_one_step()
-        >>> import os, tempfile
-        >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
-        >>> import h5py
-        >>> for z in (
-        ...     1,
-        ...     2,
-        ... ):  # pore pressure head files of one time step, 2 depth layers
-        ...     with h5py.File(
-        ...         os.path.join(folder, f"Pressure_head_T0Z{z}.h5"), "w"
-        ...     ) as f:
-        ...         _ = f.create_dataset("data", data=np.zeros((nrows, ncols)))
-        >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
-        ...     "Gamma": 22.0,
-        ...     "z_min": 0.5,
-        ...     "z_max": 1.0,
-        ...     "Depth_points": 2,
-        ...     "Min_LD_area": 12.0,
-        ...     "top_or_bottom_indicator": 1,
-        ...     "Triggering_Indicator": 1,
-        ...     "Hydrological_model_indicator": 2,
-        ...     "hydro_files_dir": folder,
-        ...     "Strength_variation_with_theta": 1,
-        ...     "Strength_indicator": 1,
-        ...     "c": 20.0,
-        ...     "Phi": 37.0,
-        ... }
-        >>> crisis = CrisisComponent(grid, params)
-        Hydrological_model_indicator = 2: 1 time step(s) found in the HDF5 files (T0 ... T0).
-        >>> a3d = np.zeros((3, 100, 2))
-        >>> a3d[2, 5] = [7.0, 8.0]  # row 2 (north), column 5
-        >>> crisis._write_layer_field("soil_water__pressure_head", a3d)
-        >>> head = grid.at_node["soil_water__pressure_head"]
-        >>> np.flatnonzero(head[:, 0]).tolist(), head[205].tolist()  # node 2 * 100 + 5
-        ([205], [7.0, 8.0])
-        """
-        field = self.grid.at_node[name]
-        field[:] = np.asarray(array_3d).reshape(field.shape)
-
     # creates a layered node field written by the component (or checks an existing one)
     def _ensure_layer_field(self, name):
         """Create the layered node field *name* if missing, or check its shape.
 
-        A missing field is created, filled with NaN until the first time step
+        A missing field is created, filled with NaN until the component
         writes it; an existing field is kept and its shape is checked (see
         :meth:`_layer_field_to_3d`).
 
         Examples
         --------
-        Called by ``__init__`` for the fields the component writes. With
-        ``Hydrological_model_indicator = 2``, the pore pressure head field is
-        created, empty (NaN), until the first time step reads the HDF5 files
-        (same setup as :meth:`_write_layer_field`):
+        Called by ``__init__`` for the pore pressure head field, which the
+        component writes with a constant Ru (``Hydrological_model_indicator =
+        1``): the field is created, then filled with the Ru pressure head of
+        every layer (same setup as :meth:`_layer_field_to_3d`):
 
         >>> import numpy as np
         >>> from landlab import RasterModelGrid
@@ -3141,25 +2529,7 @@ class CrisisComponent(Component):
         >>> grid.status_at_node[outlet_id] = grid.BC_NODE_IS_FIXED_VALUE
         >>> fa = FlowAccumulator(grid, runoff_rate=1)
         >>> fa.run_one_step()
-        >>> import os, tempfile
-        >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
-        >>> import h5py
-        >>> for z in (
-        ...     1,
-        ...     2,
-        ... ):  # pore pressure head files of one time step, 2 depth layers
-        ...     with h5py.File(
-        ...         os.path.join(folder, f"Pressure_head_T0Z{z}.h5"), "w"
-        ...     ) as f:
-        ...         _ = f.create_dataset("data", data=np.zeros((nrows, ncols)))
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.5,
         ...     "z_max": 1.0,
@@ -3167,18 +2537,18 @@ class CrisisComponent(Component):
         ...     "Min_LD_area": 12.0,
         ...     "top_or_bottom_indicator": 1,
         ...     "Triggering_Indicator": 1,
-        ...     "Hydrological_model_indicator": 2,
-        ...     "hydro_files_dir": folder,
-        ...     "Strength_variation_with_theta": 1,
+        ...     "Hydrological_model_indicator": 1,
+        ...     "Ru": 0.8,
         ...     "Strength_indicator": 1,
         ...     "c": 20.0,
         ...     "Phi": 37.0,
         ... }
+        >>> "soil_water__pressure_head" in grid.at_node
+        False
         >>> crisis = CrisisComponent(grid, params)
-        Hydrological_model_indicator = 2: 1 time step(s) found in the HDF5 files (T0 ... T0).
         >>> head = grid.at_node["soil_water__pressure_head"]
-        >>> head.shape, bool(np.isnan(head).all())
-        ((300, 2), True)
+        >>> head.shape, bool(np.isnan(head).any())
+        ((300, 2), False)
         """
         if name in self.grid.at_node:
             self._layer_field_to_3d(name)  # raises if the shape is wrong
@@ -3187,9 +2557,39 @@ class CrisisComponent(Component):
             self.grid.add_field(name, np.full(shape, np.nan), at="node")
 
     # ─────────────────────────────────────────────────────────────────────────────
-    # _compute_rupture_distances — distance from every cell to the fault plane
+    # _seismic_field_to_2d — read an earthquake input field (PGA or PGV)
     # ─────────────────────────────────────────────────────────────────────────────
 
+    def _seismic_field_to_2d(self, name, reason):
+        """Return the earthquake node field *name* as a float32 (nrows, ncols) copy.
+
+        Parameters
+        ----------
+        name : str
+            Name of the node field (``earthquake__peak_ground_acceleration``
+            or ``earthquake__peak_ground_velocity``).
+        reason : str
+            The setting that needs the field, for the error message.
+
+        Raises
+        ------
+        KeyError
+            If the field does not exist on the grid.
+
+        Examples
+        --------
+        See :meth:`_compute_rupture_distances`, whose example gives the peak
+        ground acceleration as a grid field.
+        """
+        if name not in self.grid.at_node:
+            raise KeyError(
+                f"Grid field {name!r} not found: it is required when {reason}. "
+                "Add it to the grid (one value per node) before creating "
+                "CrisisComponent."
+            )
+        return _node_to_2d(self.grid, name).astype(np.float32)
+
+    # _compute_rupture_distances — distance from every cell to the fault plane
     # works out how far each cell is from the fault rupture plane
     def _compute_rupture_distances(self, params):
         """Compute closest-distance-to-rupture for Rathje flexible / Bray models.
@@ -3231,21 +2631,10 @@ class CrisisComponent(Component):
         >>> grid.status_at_node[outlet_id] = grid.BC_NODE_IS_FIXED_VALUE
         >>> fa = FlowAccumulator(grid, runoff_rate=1)
         >>> fa.run_one_step()
-        >>> import os, tempfile
-        >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
-        >>> import h5py
-        >>> pga_file = os.path.join(folder, "PGA.h5")  # coupled mode needs a PGA raster
-        >>> with h5py.File(pga_file, "w") as f:
-        ...     _ = f.create_dataset("data", data=np.full((nrows, ncols), 0.3))
-        ...
+        >>> _ = grid.add_full(
+        ...     "earthquake__peak_ground_acceleration", 0.3, at="node"
+        ... )  # coupled mode needs a PGA field
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -3262,7 +2651,6 @@ class CrisisComponent(Component):
         ...     "Phi": 37.0,
         ...     "Triggering_Indicator": 2,
         ...     "Seismic_displacement_model": 3,
-        ...     "pga_file": pga_file,
         ...     "Earthquake_time_point": 0,
         ...     "Seismic_displacement_threshold": 5.0,
         ...     "M": 6.5,
@@ -3284,7 +2672,6 @@ class CrisisComponent(Component):
         >>> crisis = CrisisComponent(grid, params)
         Computing fault rupture distances...
         >>> rupture = crisis._compute_rupture_distances(params)
-        Computing fault rupture distances...
         >>> rupture.shape
         (3, 100)
         >>> np.round(rupture[:, :3], 3)
@@ -3363,7 +2750,7 @@ class CrisisComponent(Component):
         Area : ndarray of float32
             Their areas (m²).
         Cell_size : float
-            Cell size (m), from the DEM header.
+            Cell size (m), the grid spacing.
 
         Examples
         --------
@@ -3390,14 +2777,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -3517,8 +2897,8 @@ class CrisisComponent(Component):
         # save the freshly computed cumulative areas
         state["Individual_Cumulative_areas"] = cum_areas
 
-        # ── Append per-timestep snapshots for Excel output ────────────────────
-        # one entry per column in the final Excel workbook
+        # ── Append per-timestep snapshots ─────────────────────────────────────
+        # one entry per time step
 
         # record this step's new triggering cell locations
         state["Individual_Current_triggering_linear_indices_with_time"].append(
@@ -3597,14 +2977,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -3667,14 +3040,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
@@ -3735,14 +3101,7 @@ class CrisisComponent(Component):
         >>> fa.run_one_step()
         >>> import os, tempfile
         >>> folder = tempfile.mkdtemp()
-        >>> import io
-        >>> dem_file = io.StringIO(
-        ...     "ncols 100\\nnrows 3\\nxllcenter 0.0\\nyllcenter 0.0\\ncellsize 1.0\\n"
-        ... )  # ASCII DEM header of this grid, in memory
         >>> params = {
-        ...     "output_dir": folder,
-        ...     "Coordinate_Reference_System": "EPSG:32610",
-        ...     "dem_file": dem_file,
         ...     "Gamma": 22.0,
         ...     "z_min": 0.125,
         ...     "z_max": 1.875,
