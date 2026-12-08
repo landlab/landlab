@@ -50,8 +50,6 @@ class LossyFlowAccumulator(FlowAccumulator):
        ``"surface_water__discharge_loss"``
     -  Node array containing downstream-to-upstream ordered list of node
        IDs: ``"flow__upstream_node_order"``
-    -  Node array of all but the first element of the delta data structure:
-       ``"flow__data_structure_delta"``. The first element is always zero.
 
     The :class:`FlowDirector` component will add additional
     :class:`~.ModelGrid` fields; see the
@@ -249,18 +247,6 @@ class LossyFlowAccumulator(FlowAccumulator):
             "units": "m**2",
             "mapping": "node",
             "doc": "Upstream accumulated surface area contributing to the node's discharge",
-        },
-        "flow__data_structure_delta": {
-            "dtype": int,
-            "intent": "out",
-            "optional": False,
-            "units": "-",
-            "mapping": "node",
-            "doc": (
-                "Node array containing the elements delta[1:] of the data "
-                "structure 'delta' used for construction of the "
-                "downstream-to-upstream node array"
-            ),
         },
         "flow__upstream_node_order": {
             "dtype": int,

@@ -1,0 +1,3 @@
+Removed the `flow__data_structure_delta` grid field from `FlowAccumulator`,
+`LossyFlowAccumulator`, and `LakeMapperBarnes`. Donor offsets are now stored
+internally by the accumulator.

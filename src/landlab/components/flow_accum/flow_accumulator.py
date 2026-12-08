@@ -51,8 +51,6 @@ class FlowAccumulator(Component):
     -  Node array of discharges: *'surface_water__discharge'*
     -  Node array containing downstream-to-upstream ordered list of node
         IDs: *'flow__upstream_node_order'*
-    -  Node array of all but the first element of the delta data structure:
-        *flow__data_structure_delta*. The first element is always zero.
 
     The FlowDirector component will add additional ModelGrid fields.
     DirectToOne methods(Steepest/D4 and D8) and DirectToMany(DINF and MFD) use
@@ -610,18 +608,6 @@ class FlowAccumulator(Component):
             "mapping": "node",
             "doc": "Upstream accumulated surface area contributing to the node's discharge",
         },
-        "flow__data_structure_delta": {
-            "dtype": int,
-            "intent": "out",
-            "optional": False,
-            "units": "-",
-            "mapping": "node",
-            "doc": (
-                "Node array containing the elements delta[1:] of the data "
-                "structure 'delta' used for construction of the downstream-to-upstream "
-                "node array"
-            ),
-        },
         "flow__upstream_node_order": {
             "dtype": int,
             "intent": "out",
@@ -718,9 +704,8 @@ class FlowAccumulator(Component):
         if np.all(self._upstream_ordered_nodes == 0):
             self._upstream_ordered_nodes.fill(self._grid.BAD_INDEX)
 
-        self._delta_structure = grid.at_node["flow__data_structure_delta"]
-        if np.all(self._delta_structure == 0):
-            self._delta_structure[:] = self._grid.BAD_INDEX
+        self._donors = None
+        self._donor_offsets = None
 
         # STEP 3:
         # identify Flow Director method, save name, import and initialize the
@@ -843,11 +828,16 @@ class FlowAccumulator(Component):
         >>> fa.run_one_step()
         >>> assert_array_equal(fa.headwater_nodes(), np.array([16, 17, 18]))
         """
-        delta = np.concatenate(([0], self._delta_structure))
-        num_donors = np.diff(delta)
+        if self._donor_offsets is None:
+            raise RuntimeError(
+                "accumulate_flow() or run_one_step() must be called before requesting"
+                " headwater nodes."
+            )
+
+        n_donors_at_node = np.diff(self._donor_offsets)
         # note closed nodes have a value of 1 here since they flow to
         # themselves
-        source_nodes = np.where(num_donors == 0)[0]
+        source_nodes = np.flatnonzero(n_donors_at_node == 0)
         return source_nodes
 
     def _test_water_inputs(self, grid, runoff_rate):
@@ -1141,8 +1131,9 @@ class FlowAccumulator(Component):
             grid.at_node["surface_water__discharge"].
         """
         # set a couple of aliases
-        a = self._grid["node"]["drainage_area"]
-        q = self._grid["node"]["surface_water__discharge"]
+        drainage_area = self._grid.at_node["drainage_area"]
+        discharge = self._grid.at_node["surface_water__discharge"]
+        upstream_ordered_nodes = self._grid.at_node["flow__upstream_node_order"]
 
         # step 1. Find flow directions by specified method
         if update_flow_director:
@@ -1151,8 +1142,8 @@ class FlowAccumulator(Component):
         # further steps vary depending on how many receivers are present
         # one set of steps is for route to one (D8, Steepest/D4)
 
-        # step 2. Get r
-        r = as_id_array(self._grid["node"]["flow__receiver_node"])
+        # step 2. Get receivers
+        receivers = as_id_array(self._grid.at_node["flow__receiver_node"])
 
         if self._flow_director._to_n_receivers == "one":
             # step 2b. Run depression finder if passed
@@ -1172,43 +1163,48 @@ class FlowAccumulator(Component):
                 if self._flow_director._name == "FlowDirectorSteepest":
                     self._flow_director._determine_link_directions()
 
-            # step 3. Stack, D, delta construction
-            nd = as_id_array(flow_accum_bw._make_number_of_donors_array(r))
-            delta = as_id_array(flow_accum_bw._make_delta_array(nd))
-            D = as_id_array(flow_accum_bw._make_array_of_donors(r, delta))
-            s = as_id_array(flow_accum_bw.make_ordered_node_array(r, nd, delta, D))
+            # step 3. Stack, donors, donor_offsets construction
+            n_donors_at_node = flow_accum_bw._make_number_of_donors_array(receivers)
 
-            # put these in grid so that depression finder can use it.
-            # store the generated data in the grid
-            self._grid.at_node["flow__data_structure_delta"][:] = as_id_array(delta[1:])
-            self._grid.at_node["flow__upstream_node_order"][:] = as_id_array(s)
+            donor_offsets = flow_accum_bw._make_delta_array(n_donors_at_node)
+            donors = flow_accum_bw._make_array_of_donors(receivers, donor_offsets)
+
+            upstream_ordered_nodes[:] = flow_accum_bw.make_ordered_node_array(
+                receivers, n_donors_at_node, donor_offsets, donors
+            )
 
             # step 4. Accumulate (to one or to N depending on direction method)
-            a[:], q[:] = self._accumulate_A_Q_to_one(s, r)
+            drainage_area[:], discharge[:] = self._accumulate_A_Q_to_one(
+                upstream_ordered_nodes, receivers
+            )
 
         else:
             # Get p
-            p = self._grid["node"]["flow__receiver_proportions"]
+            receiver_proportions = self._grid.at_node["flow__receiver_proportions"]
 
-            # step 3. Stack, D, delta construction
-            nd = as_id_array(flow_accum_to_n._make_number_of_donors_array_to_n(r, p))
-            delta = as_id_array(flow_accum_to_n._make_delta_array_to_n(nd))
-            D = as_id_array(flow_accum_to_n._make_array_of_donors_to_n(r, p, delta))
-            s = as_id_array(
-                flow_accum_to_n.make_ordered_node_array_to_n(r, p, nd, delta, D)
+            # step 3. Stack, donors, donor_offsets construction
+            n_donors_at_node = flow_accum_to_n._make_number_of_donors_array_to_n(
+                receivers, receiver_proportions
             )
 
-            # put these in grid so that depression finder can use it.
-            # store the generated data in the grid
-            self._grid["node"]["flow__data_structure_delta"][:] = delta[1:]
+            donor_offsets = flow_accum_to_n._make_delta_array_to_n(n_donors_at_node)
+            donors = flow_accum_to_n._make_array_of_donors_to_n(
+                receivers, receiver_proportions, donor_offsets
+            )
 
-            self._grid["node"]["flow__upstream_node_order"][:] = s
-            self._grid["node"]["flow__upstream_node_order"][:] = s
+            upstream_ordered_nodes[:] = flow_accum_to_n.make_ordered_node_array_to_n(
+                receivers, receiver_proportions, n_donors_at_node, donor_offsets, donors
+            )
 
             # step 4. Accumulate (to one or to N depending on direction method)
-            a[:], q[:] = self._accumulate_A_Q_to_n(s, r, p)
+            drainage_area[:], discharge[:] = self._accumulate_A_Q_to_n(
+                upstream_ordered_nodes, receivers, receiver_proportions
+            )
 
-        return (a, q)
+        self._donors = donors
+        self._donor_offsets = donor_offsets
+
+        return drainage_area, discharge
 
     def _accumulate_A_Q_to_one(self, s, r):
         """Accumulate area and discharge for a route-to-one scheme.

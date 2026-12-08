@@ -190,18 +190,6 @@ class LakeMapperBarnes(Component):
             "mapping": "node",
             "doc": "Upstream accumulated surface area contributing to the node's discharge",
         },
-        "flow__data_structure_delta": {
-            "dtype": int,
-            "intent": "inout",
-            "optional": False,
-            "units": "-",
-            "mapping": "node",
-            "doc": (
-                "Node array containing the elements delta[1:] of the data "
-                "structure 'delta' used for construction of the "
-                "downstream-to-upstream node array"
-            ),
-        },
         "flow__link_to_receiver_node": {
             "dtype": int,
             "intent": "inout",
