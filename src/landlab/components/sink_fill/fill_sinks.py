@@ -6,12 +6,15 @@
 import contextlib
 
 import numpy as np
+from requireit import require_one_of
 
 from landlab import Component
 from landlab import FieldError
 from landlab import RasterModelGrid
 from landlab.components import DepressionFinderAndRouter
 from landlab.components import FlowAccumulator
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
+from landlab.components.flow_director.routing_method import RoutingMethod
 
 # TODO: this should probably follow Barnes et al., 2014 for max efficiency
 
@@ -163,9 +166,12 @@ class SinkFiller(Component):
                 "to start this process."
             )
 
-        if routing != "D8":
-            assert routing == "D4"
-        self._routing = routing
+        routing = require_one_of(routing, allowed={"D4", "D8"}, name="routing")
+        if isinstance(grid, RasterModelGrid):
+            self._routing_method = RasterRoutingMethod(routing)
+        else:
+            self._routing_method = RoutingMethod.STEEPEST
+
         if isinstance(self._grid, RasterModelGrid) and (routing == "D8"):
             self._D8 = True
             self._num_nbrs = 8
@@ -185,9 +191,14 @@ class SinkFiller(Component):
         )
 
         self._lf = DepressionFinderAndRouter(
-            self._grid, routing=self._routing, reroute_flow=True
+            self._grid, routing=routing, reroute_flow=True
         )
-        self._fr = FlowAccumulator(self._grid, flow_director=self._routing)
+        self._fr = FlowAccumulator(self._grid, flow_director=routing)
+
+    @property
+    def routing_method(self) -> RoutingMethod | RasterRoutingMethod:
+        """The routing method."""
+        return self._routing_method
 
     def fill_pits(self):
         """This is a synonym for the main method :func:`run_one_step`."""

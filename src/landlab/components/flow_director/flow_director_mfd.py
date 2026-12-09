@@ -15,6 +15,7 @@ from landlab import NodeStatus
 from landlab import VoronoiDelaunayGrid
 from landlab.components.flow_director import flow_direction_mfd
 from landlab.components.flow_director.flow_director_to_many import _FlowDirectorToMany
+from landlab.components.flow_director.routing_method import RoutingMethod
 
 
 class FlowDirectorMFD(_FlowDirectorToMany):
@@ -354,6 +355,8 @@ class FlowDirectorMFD(_FlowDirectorToMany):
         },
     }
 
+    _routing_method = RoutingMethod.MFD
+
     def __init__(self, grid, surface="topographic__elevation", **kwargs):
         """
         Parameters
@@ -370,8 +373,6 @@ class FlowDirectorMFD(_FlowDirectorToMany):
         # unpack kwargs:
         partition_method = kwargs.get("partition_method", "slope")
         diagonals = kwargs.get("diagonals", False)
-
-        self._method = "MFD"
 
         self._is_Voroni = isinstance(grid, VoronoiDelaunayGrid)
         if self._is_Voroni:

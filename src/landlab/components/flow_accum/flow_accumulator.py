@@ -1060,11 +1060,7 @@ class FlowAccumulator(Component):
         (Note: only call this function for a raster grid;
         does not handle multiple-flow directors)
         """
-        assert isinstance(self._grid, RasterModelGrid)
-        if self._flow_director._name in ("FlowDirectorD8"):
-            return "D8"
-        else:
-            return "D4"
+        return self._flow_director.routing_method
 
     def depression_handler_raster_direction_method(self):
         """Return 'D8' or 'D4' depending on the direction method used.
@@ -1072,19 +1068,7 @@ class FlowAccumulator(Component):
         (Note: only call this function for a raster grid;
         does not handle multiple-flow directors)
         """
-        assert isinstance(self._grid, RasterModelGrid)
-        if self._depression_finder._name in ("DepressionFinderAndRouter"):
-            return self._depression_finder._routing
-        elif self._depression_finder._name in ("LakeMapperBarnes"):
-            if (
-                self._depression_finder._allneighbors.size
-                > self.grid.adjacent_nodes_at_node.size
-            ):
-                return "D8"
-            else:
-                return "D4"
-        else:
-            raise ValueError("Depression finder type not recognized.")
+        return self._depression_finder.routing_method
 
     def pits_present(self):
         return np.any(self._grid.at_node["flow__sink_flag"][self._grid.core_nodes])
