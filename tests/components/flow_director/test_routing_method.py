@@ -129,7 +129,7 @@ def test_accumulator_routing_compatibility(handler, keyword, routing):
     assert accumulator.depression_handler_raster_direction_method() == routing
 
     other_routing = "D8" if routing == "D4" else "D4"
-    with pytest.raises(ValueError, match="Incompatibility"):
+    with pytest.raises(ValueError, match="must use the same routing method"):
         FlowAccumulator(
             grid, flow_director=other_routing, depression_finder=depression_finder
         )

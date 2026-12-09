@@ -15,10 +15,14 @@ import numpy as np
 from landlab import Component  # for type tests
 from landlab import FieldError
 from landlab import NetworkModelGrid
-from landlab import RasterModelGrid
 from landlab.components.flow_accum import flow_accum_bw
 from landlab.components.flow_accum import flow_accum_to_n
-from landlab.core.messages import warning_message
+from landlab.components.flow_accum._utils import DEPRESSION_FINDER_KEYWORDS
+from landlab.components.flow_accum._utils import FLOW_DIRECTOR_KEYWORDS
+from landlab.components.flow_accum._utils import make_depression_finder
+from landlab.components.flow_accum._utils import make_flow_director
+from landlab.components.flow_accum._utils import select_keywords
+from landlab.components.flow_accum._utils import validate_routing_components
 from landlab.core.utils import as_id_array
 from landlab.utils.return_array import return_array_at_node
 
@@ -662,9 +666,6 @@ class FlowAccumulator(Component):
         initializes new fields.
         """
         super().__init__(grid)
-        # Keep a local reference to the grid
-
-        self._kwargs = kwargs
 
         # STEP 1: Testing of input values, supplied either in function call or
         # as part of the grid.
@@ -711,12 +712,21 @@ class FlowAccumulator(Component):
         # identify Flow Director method, save name, import and initialize the
         # correct flow director component if necessary; same with
         # lake/depression handler, if specified.
-        self._add_director(flow_director)
-        self._add_depression_finder(depression_finder)
+        director_keywords = select_keywords(kwargs, FLOW_DIRECTOR_KEYWORDS)
+        self._flow_director = make_flow_director(
+            flow_director, grid, surface, director_keywords
+        )
 
-        if len(self._kwargs) > 0:
-            kwdstr = " ".join(list(self._kwargs.keys()))
-            raise ValueError(f"Extra kwargs passed to FlowAccumulator:{kwdstr}")
+        depression_finder_keywords = select_keywords(kwargs, DEPRESSION_FINDER_KEYWORDS)
+        self._depression_finder = make_depression_finder(
+            depression_finder, grid, depression_finder_keywords
+        )
+
+        validate_routing_components(self._flow_director, self._depression_finder)
+
+        unused = set(kwargs) - set(director_keywords) - set(depression_finder_keywords)
+        if unused:
+            raise ValueError(f"unused keywords: {', '.join(map(repr, sorted(unused)))}")
 
     @property
     def surface_values(self):
@@ -861,213 +871,10 @@ class FlowAccumulator(Component):
                 runoff_rate = return_array_at_node(grid, runoff_rate)
                 grid.at_node["water__unit_flux_in"] = runoff_rate
 
-    def _add_director(self, flow_director):
-        """Test and add the flow director component."""
-        PERMITTED_DIRECTORS = [
-            "FlowDirectorSteepest",
-            "FlowDirectorD8",
-            "FlowDirectorMFD",
-            "FlowDirectorDINF",
-        ]
-
-        potential_kwargs = ["partition_method", "diagonals"]
-        kw = {}
-        for p_k in potential_kwargs:
-            if p_k in self._kwargs:
-                kw[p_k] = self._kwargs.pop(p_k)
-
-        # flow director is provided as a string.
-        if isinstance(flow_director, str):
-            if flow_director[:12] == "FlowDirector":
-                flow_director = flow_director[12:]
-
-            from landlab.components.flow_director import FlowDirectorD8
-            from landlab.components.flow_director import FlowDirectorDINF
-            from landlab.components.flow_director import FlowDirectorMFD
-            from landlab.components.flow_director import FlowDirectorSteepest
-
-            DIRECTOR_METHODS = {
-                "D4": FlowDirectorSteepest,
-                "Steepest": FlowDirectorSteepest,
-                "D8": FlowDirectorD8,
-                "MFD": FlowDirectorMFD,
-                "DINF": FlowDirectorDINF,
-            }
-
-            try:
-                FlowDirector = DIRECTOR_METHODS[flow_director]
-            except KeyError as exc:
-                raise ValueError(
-                    "String provided in flow_director is not a "
-                    "valid method or component name. The following"
-                    "components are valid inputs:\n" + str(PERMITTED_DIRECTORS)
-                ) from exc
-            self._flow_director = FlowDirector(self._grid, self._surface, **kw)
-        # flow director is provided as an instantiated flow director
-        elif isinstance(flow_director, Component):
-            if flow_director._name in PERMITTED_DIRECTORS:
-                self._flow_director = flow_director
-            else:
-                raise ValueError(
-                    "String provided in flow_director is not a "
-                    "valid method or component name. The following"
-                    "components are valid inputs:\n" + str(PERMITTED_DIRECTORS)
-                )
-
-            if len(kw) > 0:
-                raise ValueError(
-                    "flow_director provided as an instantiated ",
-                    "component and keyword arguments provided. ",
-                    "These kwargs would be ignored.",
-                )
-
-        # flow director is provided as an uninstantiated flow director
-        else:
-            if flow_director._name in PERMITTED_DIRECTORS:
-                FlowDirector = flow_director
-                self._flow_director = FlowDirector(self._grid, self._surface, **kw)
-            else:
-                raise ValueError(
-                    "String provided in flow_director is not a "
-                    "valid method or component name. The following"
-                    "components are valid inputs:\n" + str(PERMITTED_DIRECTORS)
-                )
-
-    def _add_depression_finder(self, depression_finder):
-        """Test and add the depression finder component."""
-        PERMITTED_DEPRESSION_FINDERS = ["DepressionFinderAndRouter", "LakeMapperBarnes"]
-
-        # now do a similar thing for the depression finder.
-        self._depression_finder_provided = depression_finder
-        if self._depression_finder_provided is not None:
-            # collect potential kwargs to pass to depression_finder
-            # instantiation
-            potential_kwargs = [
-                "routing",
-                "pits",
-                "reroute_flow",
-                "surface",
-                "method",
-                "fill_flat",
-                "fill_surface",
-                "redirect_flow_steepest_descent",
-                "reaccumulate_flow",
-                "ignore_overfill",
-                "track_lakes",
-            ]
-            kw = {}
-            for p_k in potential_kwargs:
-                if p_k in self._kwargs:
-                    kw[p_k] = self._kwargs.pop(p_k)
-
-            # NEED TO TEST WHICH FLOWDIRECTOR WAS PROVIDED.
-            if self._flow_director._name in ("FlowDirectorMFD", "FlowDirectorDINF"):
-                raise NotImplementedError(
-                    "The depression finder only works with route "
-                    "to one FlowDirectors such as "
-                    "FlowDirectorSteepest and  FlowDirectorD8. "
-                    "Provide a different FlowDirector."
-                )
-
-            # depression finder is provided as a string.
-            if isinstance(self._depression_finder_provided, str):
-                from landlab.components.depression_finder.lake_mapper import (
-                    DepressionFinderAndRouter,
-                )
-                from landlab.components.lake_fill.lake_fill_barnes import (
-                    LakeMapperBarnes,
-                )
-
-                DEPRESSION_METHODS = {
-                    "DepressionFinderAndRouter": DepressionFinderAndRouter,
-                    "LakeMapperBarnes": LakeMapperBarnes,
-                }
-
-                try:
-                    DepressionFinder = DEPRESSION_METHODS[
-                        self._depression_finder_provided
-                    ]
-                except KeyError as exc:
-                    raise ValueError(
-                        "Component provided in depression_finder "
-                        "is not a valid component. The following "
-                        "components are valid inputs: "
-                        f"{', '.join(repr(x) for x in PERMITTED_DEPRESSION_FINDERS)}."
-                    ) from exc
-
-                self._depression_finder = DepressionFinder(self._grid, **kw)
-            # flow director is provided as an instantiated depression finder
-            elif isinstance(self._depression_finder_provided, Component):
-                if (
-                    self._depression_finder_provided._name
-                    in PERMITTED_DEPRESSION_FINDERS
-                ):
-                    self._depression_finder = self._depression_finder_provided
-                else:
-                    raise ValueError(
-                        "Component provided in depression_finder "
-                        "is not a valid component. The following "
-                        "components are valid inputs:\n"
-                        + str(PERMITTED_DEPRESSION_FINDERS)
-                    )
-
-                if len(kw) > 0:
-                    raise ValueError(
-                        "flow_director provided as an instantiated ",
-                        "component and keyword arguments provided. ",
-                        "These kwargs would be ignored.",
-                    )
-
-            # depression_finder is provided as an uninstantiated depression finder
-            else:
-                if (
-                    self._depression_finder_provided._name
-                    in PERMITTED_DEPRESSION_FINDERS
-                ):
-                    DepressionFinder = self._depression_finder_provided
-                    self._depression_finder = DepressionFinder(self._grid, **kw)
-                else:
-                    raise ValueError(
-                        "Component provided in depression_finder "
-                        "is not a valid component. The following "
-                        "components are valid inputs:\n"
-                        + str(PERMITTED_DEPRESSION_FINDERS)
-                    )
-
-            # Make sure direction methods are consistent between the director
-            # and the depression handler
-            if isinstance(self._grid, RasterModelGrid):
-                flow_director_method = self.flow_director_raster_method()
-                depression_finder_method = (
-                    self.depression_handler_raster_direction_method()
-                )
-                if flow_director_method != depression_finder_method:
-                    message = (
-                        "Incompatibility between flow-director routing method\n"
-                        + "which is "
-                        + flow_director_method
-                        + ", and depression-handler method,\n"
-                        + "which is "
-                        + depression_finder_method
-                    )
-                    raise ValueError(warning_message(message))
-        else:
-            self._depression_finder = None
-
     def flow_director_raster_method(self):
-        """Return 'D8' or 'D4' depending on the direction method used.
-
-        (Note: only call this function for a raster grid;
-        does not handle multiple-flow directors)
-        """
         return self._flow_director.routing_method
 
     def depression_handler_raster_direction_method(self):
-        """Return 'D8' or 'D4' depending on the direction method used.
-
-        (Note: only call this function for a raster grid;
-        does not handle multiple-flow directors)
-        """
         return self._depression_finder.routing_method
 
     def pits_present(self):
@@ -1134,10 +941,7 @@ class FlowAccumulator(Component):
             # Depression finder reaccumulates flow at the end of its routine.
             # At the moment, no depression finders work with to-many, so it
             # lives here
-            if (
-                self._depression_finder_provided is not None
-                and update_depression_finder
-            ):
+            if self._depression_finder is not None and update_depression_finder:
                 # only update depression finder if requested AND if there
                 # are pits, or there were flooded nodes from last timestep.
                 if self.pits_present or self.flooded_nodes_present:
