@@ -12,6 +12,7 @@ import numpy
 from landlab import NodeStatus
 from landlab.components.flow_director import flow_direction_dinf
 from landlab.components.flow_director.flow_director_to_many import _FlowDirectorToMany
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
 
 
 class FlowDirectorDINF(_FlowDirectorToMany):
@@ -266,6 +267,8 @@ class FlowDirectorDINF(_FlowDirectorToMany):
         },
     }
 
+    _routing_method = RasterRoutingMethod.DINF
+
     def __init__(self, grid, surface="topographic__elevation"):
         """
         Parameters
@@ -280,7 +283,6 @@ class FlowDirectorDINF(_FlowDirectorToMany):
             'square_root_of_slope'.
         """
 
-        self._method = "DINF"
         self._max_receivers = 2
         super().__init__(grid, surface)
         try:
