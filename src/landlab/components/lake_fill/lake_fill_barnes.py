@@ -16,7 +16,6 @@ from requireit import require_one_of
 from landlab import Component
 from landlab import NodeStatus
 from landlab import RasterModelGrid
-from landlab.components import FlowAccumulator
 from landlab.components.flow_director.routing_method import RasterRoutingMethod
 from landlab.components.flow_director.routing_method import RoutingMethod
 from landlab.utils import StablePriorityQueue
@@ -441,6 +440,8 @@ class LakeMapperBarnes(Component):
                 self._neighbor_lengths = self._grid.length_of_link
 
         if reaccumulate_flow:
+            from landlab.components import FlowAccumulator
+
             if not redirect_flow_steepest_descent:
                 raise ValueError(
                     "You must also redirect_flow_steepest_descent if you "
