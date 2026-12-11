@@ -225,13 +225,12 @@ class FlowDirectorD8(_FlowDirectorToOne):
         is stored in the grid at:
         grid['node']['flow__receiver_node']
         """
+        surface = self.surface_values
+
         self._check_updated_bc()
 
-        # update the surface, if it was provided as a model grid field.
-        self._changed_surface()
-
         # step 1. Calculate link slopes.
-        link_slope = -self._grid.calc_grad_at_d8(self._surface_values)
+        link_slope = -self._grid.calc_grad_at_d8(surface)
         link_slope[self._grid.status_at_d8 != LinkStatus.ACTIVE] = 0
 
         # Step 2. Find and save base level nodes.
@@ -244,7 +243,7 @@ class FlowDirectorD8(_FlowDirectorToOne):
 
         # Calculate flow directions by D8 method
         receiver, steepest_slope, sink, recvr_link = flow_direction_DN.flow_directions(
-            self._surface_values,
+            surface,
             self._active_links,
             self._activelink_tail,
             self._activelink_head,

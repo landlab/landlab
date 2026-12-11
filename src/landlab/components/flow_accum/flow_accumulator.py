@@ -23,6 +23,7 @@ from landlab.components.flow_accum._utils import make_depression_finder
 from landlab.components.flow_accum._utils import make_flow_director
 from landlab.components.flow_accum._utils import select_keywords
 from landlab.components.flow_accum._utils import validate_routing_components
+from landlab.core.component_utils import resolve_field
 from landlab.core.utils import as_id_array
 from landlab.utils.return_array import return_array_at_node
 
@@ -671,19 +672,12 @@ class FlowAccumulator(Component):
         # as part of the grid.
         self._test_water_inputs(grid, runoff_rate)
 
-        # save elevations and node_cell_area to class properties.
-        self._surface = surface
-        self._surface_values = return_array_at_node(grid, surface)
-
         if isinstance(self._grid, NetworkModelGrid):
-            try:
-                node_cell_area = self._grid.at_node["cell_area_at_node"]
-            except FieldError as exc:
+            if "cell_area_at_node" not in grid.at_node:
                 raise FieldError(
-                    "In order for the FlowAccumulator to work, the "
-                    "grid must have an at-node field called "
-                    "cell_area_at_node."
-                ) from exc
+                    "NetworkModelGrid must have an at-node field 'cell_area_at_node'"
+                )
+            node_cell_area = "cell_area_at_node"
         else:
             node_cell_area = self._grid.cell_area_at_node.copy()
             node_cell_area[self._grid.closed_boundary_nodes] = 0.0
@@ -699,11 +693,15 @@ class FlowAccumulator(Component):
         #   - receiver of each node
         #   - delta array
 
-        self.initialize_output_fields()
+        if "flow__upstream_node_order" not in grid.at_node:
+            grid.add_full(
+                "flow__upstream_node_order", grid.BAD_INDEX, at="node", dtype=int
+            )
+        # self._upstream_ordered_nodes = grid.at_node["flow__upstream_node_order"]
+        # if np.all(self._upstream_ordered_nodes == 0):
+        #     self._upstream_ordered_nodes.fill(self._grid.BAD_INDEX)
 
-        self._upstream_ordered_nodes = grid.at_node["flow__upstream_node_order"]
-        if np.all(self._upstream_ordered_nodes == 0):
-            self._upstream_ordered_nodes.fill(self._grid.BAD_INDEX)
+        self.initialize_output_fields()
 
         self._donors = None
         self._donor_offsets = None
@@ -731,7 +729,7 @@ class FlowAccumulator(Component):
     @property
     def surface_values(self):
         """Values of the surface over which flow is accumulated."""
-        return self._surface_values
+        return self._flow_director.surface_values
 
     @property
     def flow_director(self):
@@ -811,10 +809,10 @@ class FlowAccumulator(Component):
         >>> np.all(sorted(link_order) == mg.active_links)
         True
         """
-        downstream_links = self._grid["node"]["flow__link_to_receiver_node"][
-            self._upstream_ordered_nodes
-        ]
-        out = downstream_links.flatten()
+        upstream_ordered_nodes = self.grid.at_node["flow__upstream_node_order"]
+        links = self.grid.at_node["flow__link_to_receiver_node"]
+
+        out = links[upstream_ordered_nodes].reshape(-1)
         return out[out != self._grid.BAD_INDEX]
 
     def headwater_nodes(self):
@@ -999,8 +997,10 @@ class FlowAccumulator(Component):
 
         Note this can be overridden in inherited components.
         """
+        node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
+
         a, q = flow_accum_bw.find_drainage_area_and_discharge(
-            s, r, self._node_cell_area, self._grid.at_node["water__unit_flux_in"]
+            s, r, node_cell_area, self.grid.at_node["water__unit_flux_in"]
         )
         return (a, q)
 
@@ -1009,8 +1009,10 @@ class FlowAccumulator(Component):
 
         Note this can be overridden in inherited components.
         """
+        node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
+
         a, q = flow_accum_to_n.find_drainage_area_and_discharge_to_n(
-            s, r, p, self._node_cell_area, self._grid.at_node["water__unit_flux_in"]
+            s, r, p, node_cell_area, self.grid.at_node["water__unit_flux_in"]
         )
         return (a, q)
 

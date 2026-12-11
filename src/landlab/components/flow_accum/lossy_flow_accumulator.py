@@ -9,6 +9,7 @@ from inspect import signature
 from landlab.components.flow_accum import FlowAccumulator
 from landlab.components.flow_accum import flow_accum_bw
 from landlab.components.flow_accum import flow_accum_to_n
+from landlab.core.component_utils import resolve_field
 
 
 class LossyFlowAccumulator(FlowAccumulator):
@@ -448,6 +449,7 @@ class LossyFlowAccumulator(FlowAccumulator):
 
     def _accumulate_A_Q_to_one(self, s, r):
         """Accumulate area and discharge for a route-to-one scheme."""
+        node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
         link = self._grid.at_node["flow__link_to_receiver_node"]
         a, q = flow_accum_bw.find_drainage_area_and_discharge_lossy(
             s,
@@ -455,13 +457,14 @@ class LossyFlowAccumulator(FlowAccumulator):
             link,
             self._lossfunc,
             self._grid,
-            self._node_cell_area,
+            node_cell_area,
             self._grid.at_node["water__unit_flux_in"],
         )
         return a, q
 
     def _accumulate_A_Q_to_n(self, s, r, p):
         """Accumulate area and discharge for a route-to-one scheme."""
+        node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
         link = self._grid.at_node["flow__link_to_receiver_node"]
         a, q = flow_accum_to_n.find_drainage_area_and_discharge_to_n_lossy(
             s,
@@ -470,7 +473,7 @@ class LossyFlowAccumulator(FlowAccumulator):
             p,
             self._lossfunc,
             self._grid,
-            self._node_cell_area,
+            node_cell_area,
             self._grid.at_node["water__unit_flux_in"],
         )
         return a, q
