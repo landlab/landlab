@@ -94,7 +94,7 @@ class ConcentrationTrackerForSpace(Component):
     >>> for i in range(40):
     ...     fr.run_one_step()
     ...     ct.start_tracking()
-    ...     sp.run_one_step(10.0)
+    ...     _ = sp.run_one_step(10.0)
     ...     ct.stop_tracking(10.0)
     ...
 
@@ -132,12 +132,12 @@ class ConcentrationTrackerForSpace(Component):
     ... )
     >>> mg.status_at_node[0] = mg.BC_NODE_IS_FIXED_VALUE
     >>> mg.status_at_node.reshape(mg.shape)
-    array([[4, 4, 4, 4, 4, 4],
+    array([[1, 4, 4, 4, 4, 4],
            [4, 0, 0, 0, 0, 4],
            [4, 0, 0, 0, 0, 4],
            [4, 0, 0, 0, 0, 4],
            [4, 0, 0, 0, 0, 4],
-           [1, 4, 4, 4, 4, 4]], dtype=uint8)
+           [4, 4, 4, 4, 4, 4]], dtype=uint8)
 
 
     >>> mg.at_node["sediment_property__concentration"] = [
@@ -159,7 +159,7 @@ class ConcentrationTrackerForSpace(Component):
 
     # Add noise to the bedrock to create some topographic structure.
     >>> np.random.seed(5)
-    >>> mg.add_zeros("bedrock__elevation", at="node")
+    >>> _ = mg.add_zeros("bedrock__elevation", at="node")
     >>> mg.at_node["bedrock__elevation"] += np.random.rand(mg.number_of_nodes) / 100
     >>> mg.at_node["bedrock__elevation"][0] = 0
 
@@ -185,7 +185,7 @@ class ConcentrationTrackerForSpace(Component):
     ...         mg.at_node["soil__depth"] + mg.at_node["bedrock__elevation"]
     ...     )
     ...     fr.run_one_step()
-    ...     sp.run_one_step(1.0)
+    ...     _ = sp.run_one_step(1.0)
     ...
 
     # Set high concentration at a headwater node to trace sediment downstream.
@@ -198,7 +198,7 @@ class ConcentrationTrackerForSpace(Component):
     ...     )
     ...     fr.run_one_step()
     ...     ct.start_tracking()
-    ...     sp.run_one_step(1.0)
+    ...     _ = sp.run_one_step(1.0)
     ...     ct.stop_tracking(1.0)
     ...
 

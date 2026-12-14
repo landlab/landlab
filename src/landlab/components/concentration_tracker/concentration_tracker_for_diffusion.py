@@ -98,6 +98,8 @@ class ConcentrationTrackerForDiffusion(Component):
     ...     [0.0, 0.0, 0.0, 0.0, 0.0],
     ...     [0.0, 0.0, 0.0, 0.0, 0.0],
     ...     [0.0, 0.0, 1.0, 0.0, 0.0],
+    ...     [0.0, 0.0, 0.0, 0.0, 0.0],
+    ...     [0.0, 0.0, 0.0, 0.0, 0.0],
     ... ]
     >>> h = mg.add_full("soil__depth", 2.0, at="node")
     >>> z_br = mg.add_field(
@@ -153,6 +155,8 @@ class ConcentrationTrackerForDiffusion(Component):
     ...     [0.0, 0.0, 0.0, 0.0, 0.0],
     ...     [0.0, 0.0, 0.0, 0.0, 0.0],
     ...     [0.0, 0.0, 1.0, 0.0, 0.0],
+    ...     [0.0, 0.0, 0.0, 0.0, 0.0],
+    ...     [0.0, 0.0, 0.0, 0.0, 0.0],
     ... ]
     >>> h = mg.add_full("soil__depth", 2.0, at="node")
     >>> z_br = mg.add_field(

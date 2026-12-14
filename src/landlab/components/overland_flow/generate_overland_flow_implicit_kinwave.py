@@ -139,9 +139,9 @@ class KinwaveImplicitOverlandFlow(Component):
     >>> z = rg.add_zeros("topographic__elevation", at="node")
     >>> kw = KinwaveImplicitOverlandFlow(rg)
     >>> kw.runoff_rate  # default value
-    1.0
+    array(1.)
     >>> kw.roughness  # default value
-    0.01
+    array(0.01)
     >>> rg.at_node["surface_water__depth"][6:9]
     array([0., 0., 0.])
 

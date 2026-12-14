@@ -189,7 +189,7 @@ class RefinableIcosahedron:
         # vtk DataFile Version 2.0
 
         >>> print(os.linesep.join(lines[5:18]))
-        POINTS 12 float
+        POINTS 12 double
         -0.5257311121191336 0.85065080835204 0.0
         0.5257311121191336 0.85065080835204 0.0
         -0.5257311121191336 -0.85065080835204 0.0
