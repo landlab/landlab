@@ -399,7 +399,7 @@ class LossyFlowAccumulator(FlowAccumulator):
                 # single value:
                 if not isinstance(loss_function(1.0), float):
                     raise TypeError(
-                        "The loss_function should take a float, and return " "a float."
+                        "The loss_function should take a float, and return a float."
                     )
                 # now, for logical consistency in our calls to
                 # find_drainage_area_and_discharge, wrap the func so it has two

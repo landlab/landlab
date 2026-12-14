@@ -291,7 +291,7 @@ class FlowDirectorDINF(_FlowDirectorToMany):
             self._is_Voroni = False
         if self._is_Voroni:
             raise NotImplementedError(
-                "FlowDirectorDINF is not implemented" " for irregular grids."
+                "FlowDirectorDINF is not implemented for irregular grids."
             )
 
         self.updated_boundary_conditions()

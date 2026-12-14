@@ -43,6 +43,7 @@ from .flow_director import FlowDirectorDINF
 from .flow_director import FlowDirectorMFD
 from .flow_director import FlowDirectorSteepest
 from .fracture_grid import FractureGridGenerator
+from .geoenthalpy_delta import GeoEnthalpyDelta
 from .genveg import GenVeg
 from .genveg import VegParams
 from .gflex import gFlex
@@ -141,6 +142,7 @@ COMPONENTS = [
     FlowDirectorMFD,
     FlowDirectorSteepest,
     FractureGridGenerator,
+    GeoEnthalpyDelta,
     gFlex,
     GravelBedrockEroder,
     GravelRiverTransporter,

@@ -16,7 +16,6 @@ from landlab import Component  # for type tests
 from landlab import FieldError
 from landlab import NetworkModelGrid
 from landlab import RasterModelGrid
-from landlab import VoronoiDelaunayGrid
 from landlab.components.flow_accum import flow_accum_bw
 from landlab.components.flow_accum import flow_accum_to_n
 from landlab.core.messages import warning_message
@@ -679,10 +678,6 @@ class FlowAccumulator(Component):
         super().__init__(grid)
         # Keep a local reference to the grid
 
-        # Grid type testing
-        self._is_raster = isinstance(self._grid, RasterModelGrid)
-        self._is_Voroni = isinstance(self._grid, VoronoiDelaunayGrid)
-        self._is_Network = isinstance(self._grid, NetworkModelGrid)
         self._kwargs = kwargs
 
         # STEP 1: Testing of input values, supplied either in function call or
@@ -693,7 +688,7 @@ class FlowAccumulator(Component):
         self._surface = surface
         self._surface_values = return_array_at_node(grid, surface)
 
-        if self._is_Network:
+        if isinstance(self._grid, NetworkModelGrid):
             try:
                 node_cell_area = self._grid.at_node["cell_area_at_node"]
             except FieldError as exc:
@@ -719,9 +714,6 @@ class FlowAccumulator(Component):
 
         self.initialize_output_fields()
 
-        self._drainage_area = grid.at_node["drainage_area"]
-        self._discharges = grid.at_node["surface_water__discharge"]
-
         self._upstream_ordered_nodes = grid.at_node["flow__upstream_node_order"]
         if np.all(self._upstream_ordered_nodes == 0):
             self._upstream_ordered_nodes.fill(self._grid.BAD_INDEX)
@@ -729,9 +721,6 @@ class FlowAccumulator(Component):
         self._delta_structure = grid.at_node["flow__data_structure_delta"]
         if np.all(self._delta_structure == 0):
             self._delta_structure[:] = self._grid.BAD_INDEX
-
-        self._D_structure = self._grid.BAD_INDEX * grid.ones(at="link", dtype=int)
-        self._nodes_not_in_stack = True
 
         # STEP 3:
         # identify Flow Director method, save name, import and initialize the
@@ -953,9 +942,6 @@ class FlowAccumulator(Component):
                     "valid method or component name. The following"
                     "components are valid inputs:\n" + str(PERMITTED_DIRECTORS)
                 )
-
-        # save method as attribute
-        self._method = self._flow_director._method
 
     def _add_depression_finder(self, depression_finder):
         """Test and add the depression finder component."""
@@ -1195,7 +1181,6 @@ class FlowAccumulator(Component):
             # put these in grid so that depression finder can use it.
             # store the generated data in the grid
             self._grid.at_node["flow__data_structure_delta"][:] = as_id_array(delta[1:])
-            self._D_structure = as_id_array(D)
             self._grid.at_node["flow__upstream_node_order"][:] = as_id_array(s)
 
             # step 4. Accumulate (to one or to N depending on direction method)
@@ -1216,7 +1201,6 @@ class FlowAccumulator(Component):
             # put these in grid so that depression finder can use it.
             # store the generated data in the grid
             self._grid["node"]["flow__data_structure_delta"][:] = delta[1:]
-            self._D_structure = D
 
             self._grid["node"]["flow__upstream_node_order"][:] = s
             self._grid["node"]["flow__upstream_node_order"][:] = s
