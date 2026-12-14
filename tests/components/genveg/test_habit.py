@@ -4,21 +4,25 @@ from numpy.testing import assert_allclose
 from numpy.testing import assert_array_almost_equal
 from numpy.testing import assert_equal
 
-from landlab.components.genveg.duration import Annual, Deciduous, Evergreen
+from landlab.components.genveg.duration import Annual
+from landlab.components.genveg.duration import Deciduous
+from landlab.components.genveg.duration import Evergreen
 
-
-dt = np.timedelta64(1, 'D')
+dt = np.timedelta64(1, "D")
 
 
 def test_calc_canopy_area_from_shoot_width(habit_object):
     # zero array returns zero array
     assert_array_almost_equal(
-        habit_object._calc_canopy_area_from_shoot_width(shoot_sys_width=np.array([0, 0, 0])),
+        habit_object._calc_canopy_area_from_shoot_width(
+            shoot_sys_width=np.array([0, 0, 0])
+        ),
         np.array([0, 0, 0]),
     )
     # single input returns correct input
     assert_equal(
-        habit_object._calc_canopy_area_from_shoot_width(shoot_sys_width=0.325), 0.08295768100885548
+        habit_object._calc_canopy_area_from_shoot_width(shoot_sys_width=0.325),
+        0.08295768100885548,
     )
     # an array of values
     assert_allclose(
@@ -62,16 +66,28 @@ def test_calc_root_sys_width(habit_object):
     assert_allclose(pred_root_width, root_width, rtol=0.0001)
 
 
-def test_estimate_abg_biomass_from_cover_graminoid(graminoid_object, example_plant_array):
+def test_estimate_abg_biomass_from_cover_graminoid(
+    graminoid_object, example_plant_array
+):
     abg_biomass = example_plant_array["leaf"] + example_plant_array["stem"]
-    example_plant_array["basal_dia"], example_plant_array["shoot_sys_width"], example_plant_array["shoot_sys_height"] = graminoid_object.calc_abg_dims_from_biomass(abg_biomass)
-    est_abg_biomass = graminoid_object.estimate_abg_biomass_from_cover(example_plant_array)
+    (
+        example_plant_array["basal_dia"],
+        example_plant_array["shoot_sys_width"],
+        example_plant_array["shoot_sys_height"],
+    ) = graminoid_object.calc_abg_dims_from_biomass(abg_biomass)
+    est_abg_biomass = graminoid_object.estimate_abg_biomass_from_cover(
+        example_plant_array
+    )
     assert_allclose(est_abg_biomass, abg_biomass, rtol=0.0001)
 
 
 def test_estimate_abg_biomass_from_cover(habit_object, example_plant_array):
     abg_biomass = example_plant_array["leaf"] + example_plant_array["stem"]
-    example_plant_array["basal_dia"], example_plant_array["shoot_sys_width"], example_plant_array["shoot_sys_height"] = habit_object.calc_abg_dims_from_biomass(abg_biomass)
+    (
+        example_plant_array["basal_dia"],
+        example_plant_array["shoot_sys_width"],
+        example_plant_array["shoot_sys_height"],
+    ) = habit_object.calc_abg_dims_from_biomass(abg_biomass)
     est_abg_biomass = habit_object.estimate_abg_biomass_from_cover(example_plant_array)
     assert_allclose(est_abg_biomass, abg_biomass, rtol=0.0001)
 
@@ -80,20 +96,26 @@ def test_estimate_abg_biomass_from_cover(habit_object, example_plant_array):
 def test_calc_canopy_area_from_shoot_width_raises_error(habit_object):
     with pytest.raises(ValueError):
         habit_object._calc_canopy_area_from_shoot_width(-1.5)
-        habit_object._calc_canopy_area_from_shoot_width(np.array([0, 0.004, -0.678, 1.5, 3]))
+        habit_object._calc_canopy_area_from_shoot_width(
+            np.array([0, 0.004, -0.678, 1.5, 3])
+        )
 
 
 def test_select_duration_class(habit_object, example_input_params):
     dummy_habit = example_input_params
-    dt = np.timedelta64(1, 'D')
-    for duration_opt, cls in zip(["annual", "perennial deciduous", "perennial evergreen"], [Annual, Deciduous, Evergreen]):
+    dt = np.timedelta64(1, "D")
+    for duration_opt, cls in zip(
+        ["annual", "perennial deciduous", "perennial evergreen"],
+        [Annual, Deciduous, Evergreen],
+    ):
         dummy_habit["BTS"]["plant_factors"]["duration"] = duration_opt
         assert isinstance(
             habit_object._select_duration_class(
                 dummy_habit["BTS"]["grow_params"],
                 dummy_habit["BTS"]["duration_params"],
                 dt,
-                duration_opt, green_parts=("leaf")
+                duration_opt,
+                green_parts=("leaf"),
             ),
             cls,
         )

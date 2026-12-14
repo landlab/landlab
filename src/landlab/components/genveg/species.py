@@ -12,7 +12,9 @@ from sympy import log
 from sympy import symbols
 
 from .check_objects import UnitTestChecks
-from .dispersal import Clonal, Seed, Random
+from .dispersal import Clonal
+from .dispersal import Random
+from .dispersal import Seed
 from .habit import Forbherb
 from .habit import Graminoid
 from .habit import Shrub
@@ -37,7 +39,9 @@ class Species:
         species_params = self.calculate_derived_params(species_params)
         self.habit = self.select_habit_class(species_params)
         self.photosynthesis = self.select_photosythesis_type(species_params, _lat_rad)
-        self.dispersal = self.select_dispersal_type(species_params, cell_area, extent, reference)
+        self.dispersal = self.select_dispersal_type(
+            species_params, cell_area, extent, reference
+        )
         # check these below to see if we need to save the composition dictionary not the original
         self.species_plant_factors = species_params["plant_factors"]
         self.species_duration_params = species_params["duration_params"]
@@ -85,9 +89,13 @@ class Species:
             raise ValueError(msg)
 
         if (
-            duration_params["growing_season_end"]
-            < duration_params["growing_season_start"]
-        ) | (duration_params["growing_season_end"] > 365) | (duration_params["growing_season_end"] < 1):
+            (
+                duration_params["growing_season_end"]
+                < duration_params["growing_season_start"]
+            )
+            | (duration_params["growing_season_end"] > 365)
+            | (duration_params["growing_season_end"] < 1)
+        ):
             msg = (
                 "Growing season end must be between 1-365 "
                 "and greater than the growing season beginning"
@@ -150,8 +158,8 @@ class Species:
         species_params["morph_params"]["canopy_area"]["max"] = self.calc_area_of_circle(
             diameter=morph_params["shoot_sys_width"]["max"]
         )
-        species_params["morph_params"]["canopy_area"]["mean"] = self.calc_area_of_circle(
-            diameter=morph_params["shoot_sys_width"]["mean"]
+        species_params["morph_params"]["canopy_area"]["mean"] = (
+            self.calc_area_of_circle(diameter=morph_params["shoot_sys_width"]["mean"])
         )
         species_params["morph_params"]["canopy_area"]["min"] = self.calc_area_of_circle(
             diameter=morph_params["shoot_sys_width"]["min"]
@@ -271,7 +279,7 @@ class Species:
         repro_options = {
             "clonal": Clonal(species_params),
             "seed": Seed(species_params, dt=self.dt),
-            "random": Random(species_params, cell_area, extent, reference)
+            "random": Random(species_params, cell_area, extent, reference),
         }
         dispersal_classes = []
         for mode in repro_modes:
@@ -489,8 +497,16 @@ class Species:
         current_diff_leaf = ideal_leaf_mass_frac - current_leaf_mass_frac
         current_diff_stem = ideal_stem_mass_frac - current_stem_mass_frac
 
-        _new_leaf_mass_frac = current_leaf_mass_frac - (-self.species_grow_params["translocation_rate"]["leaf"] * self.dt.astype(int) * current_diff_leaf)
-        _new_stem_mass_frac = current_stem_mass_frac - (-self.species_grow_params["translocation_rate"]["stem"] * self.dt.astype(int) * current_diff_stem)
+        _new_leaf_mass_frac = current_leaf_mass_frac - (
+            -self.species_grow_params["translocation_rate"]["leaf"]
+            * self.dt.astype(int)
+            * current_diff_leaf
+        )
+        _new_stem_mass_frac = current_stem_mass_frac - (
+            -self.species_grow_params["translocation_rate"]["stem"]
+            * self.dt.astype(int)
+            * current_diff_stem
+        )
         _new_root_mass_frac = 1 - _new_leaf_mass_frac - _new_stem_mass_frac
         _new_leaf_mass_frac[_new_leaf_mass_frac < _min_leaf_mass_frac] = (
             _min_leaf_mass_frac[_new_leaf_mass_frac < _min_leaf_mass_frac]
@@ -626,15 +642,19 @@ class Species:
                 | np.isinf(_new_biomass[part])
             )
             _new_biomass[part][filter] = np.zeros_like(_new_biomass[part][filter])
-        dead_leaf_area = _new_biomass["total_leaf_area"] - _new_biomass["live_leaf_area"]
+        dead_leaf_area = (
+            _new_biomass["total_leaf_area"] - _new_biomass["live_leaf_area"]
+        )
         # Assuming dead leaf area is 95% of live leaf area
         dead_leaf_area = np.multiply(
             (0.95 * self.species_morph_params["sp_leaf_area"]),
             _new_biomass["dead_leaf"],
             where=(dead_leaf_area > 0.001),
-            out=np.zeros_like(dead_leaf_area)
+            out=np.zeros_like(dead_leaf_area),
         )
-        _new_biomass["total_leaf_area"] = _new_biomass["live_leaf_area"] + dead_leaf_area
+        _new_biomass["total_leaf_area"] = (
+            _new_biomass["live_leaf_area"] + dead_leaf_area
+        )
         return _new_biomass
 
     def mortality(self, plants, grid, _in_growing_season):
@@ -667,7 +687,9 @@ class Species:
         mortdict = self.species_mort_params
         factor_coeffs = mortdict["coeffs"][key]
         # Calculate the probability of survival and cap from 0-1
-        prob_survival = 1 / (1 + np.exp(-factor_coeffs[0] * (grid_value - factor_coeffs[1])))
+        prob_survival = 1 / (
+            1 + np.exp(-factor_coeffs[0] * (grid_value - factor_coeffs[1]))
+        )
         prob_survival[np.isnan(prob_survival)] = 1.0
         prob_survival[prob_survival < 0] = 0
         prob_survival_daily = prob_survival ** (
@@ -727,9 +749,9 @@ class Species:
             * _relative_water_content
             / self.photosynthesis.crit_water_content
         )
-        carb_generated_photo_adj[
-            carb_generated_photo_adj > carb_generated
-        ] = carb_generated[carb_generated_photo_adj > carb_generated]
+        carb_generated_photo_adj[carb_generated_photo_adj > carb_generated] = (
+            carb_generated[carb_generated_photo_adj > carb_generated]
+        )
         return carb_generated_photo_adj
 
     def respire(self, _min_temperature, _max_temperature, _rel_sat, _last_biomass):
@@ -774,9 +796,18 @@ class Species:
         plants = self.update_dead_biomass(plants, old_biomass)
         return plants
 
-    def set_initial_cover(self, cover_area: float, species_name: str, pidval: int, cell_index: int, plantlist: list):
+    def set_initial_cover(
+        self,
+        cover_area: float,
+        species_name: str,
+        pidval: int,
+        cell_index: int,
+        plantlist: list,
+    ):
         # Randomly creates a percent cover
-        return self.habit.set_initial_cover(cover_area, species_name, pidval, cell_index, plantlist)
+        return self.habit.set_initial_cover(
+            cover_area, species_name, pidval, cell_index, plantlist
+        )
 
     def set_initial_biomass(self, plants, in_growing_season):
         est_abg_biomass = self.habit.estimate_abg_biomass_from_cover(plants)
@@ -791,9 +822,7 @@ class Species:
             plants["stem_biomass"],
         ) = self.habit.duration._solve_biomass_allocation(total_biomass)
         plants = self.update_morphology(plants)
-        plants = self.habit.set_initial_biomass(
-            plants, in_growing_season
-        )
+        plants = self.habit.set_initial_biomass(plants, in_growing_season)
         return plants
 
     def set_new_biomass(self, plants):
@@ -843,7 +872,5 @@ class Species:
     def calculate_dead_age(self, age_t1, mass_t1, mass_t2):
         age_t2 = age_t1.copy()
         filter = np.nonzero(mass_t2 > 0)
-        age_t2[filter] = (
-            (age_t1[filter] * mass_t1[filter])
-        ) / (mass_t2[filter])
+        age_t2[filter] = (age_t1[filter] * mass_t1[filter]) / (mass_t2[filter])
         return age_t2

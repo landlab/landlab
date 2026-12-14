@@ -46,8 +46,13 @@ class GenVeg(Component, PlantGrowth):
     }
 
     def __init__(
-        #self, grid, dt, current_day, vegparams, plant_array=np.empty((0, 28), dtype=[])
-        self, grid, dt, current_day, vegparams, **kwargs
+        # self, grid, dt, current_day, vegparams, plant_array=np.empty((0, 28), dtype=[])
+        self,
+        grid,
+        dt,
+        current_day,
+        vegparams,
+        **kwargs,
     ):
         # save grid object to class
         super().__init__(grid)
@@ -55,7 +60,7 @@ class GenVeg(Component, PlantGrowth):
         self.current_day = current_day
         self.check_for_grid_fields()
         self._max_water_availability = self._field_capacity - self._wilt_pt
-        (_, _latitude) = self._grid.xy_of_reference
+        _, _latitude = self._grid.xy_of_reference
         self._lat_rad = np.radians(_latitude)
         # Set initial time variables
         self.dt = dt
@@ -72,13 +77,17 @@ class GenVeg(Component, PlantGrowth):
         # Determine how to instantiate GenVeg based on data available
         if "plant_arrays" in kwargs:
             plant_arrays = kwargs["plant_arrays"]
-            plantspecies = self._init_from_plant_arrays(vegparams, plant_arrays, _current_jday, rel_time)
+            plantspecies = self._init_from_plant_arrays(
+                vegparams, plant_arrays, _current_jday, rel_time
+            )
         else:
             try:
                 grid_species = self._grid.at_cell["vegetation__plant_species"]
                 cover_frac = self._grid.at_cell["vegetation__cover_fraction"]
                 cover_allocation = self._init_cover_allocation(grid_species, cover_frac)
-                plantspecies = self._init_from_cover_allocation(vegparams, cover_allocation, _current_jday, rel_time)
+                plantspecies = self._init_from_cover_allocation(
+                    vegparams, cover_allocation, _current_jday, rel_time
+                )
             except KeyError:
                 msg = "GenVeg requires pre-populated plant arrays or Landlab cell fields vegetation__cover_fraction and vegetation__plant_species."
                 raise ValueError(msg)
@@ -96,9 +105,7 @@ class GenVeg(Component, PlantGrowth):
         for species in species_list:
             cover_allocation[species] = np.empty_like(cover_frac)
         for cell_index in range(self._grid.number_of_cells):
-            cell_species_list = grid_species[
-                cell_index
-            ]
+            cell_species_list = grid_species[cell_index]
             # Clean up species list
             if isinstance(cell_species_list, str):
                 cell_species_list = [cell_species_list]
@@ -110,13 +117,19 @@ class GenVeg(Component, PlantGrowth):
                 cover_sum = np.sum(cover_species)  # Use NumPy's sum for efficiency
                 species_cover_allocation = cover_species / cover_sum
                 for i, species in enumerate(cell_species_list):
-                    cover_allocation[species][cell_index] = (species_cover_allocation[i] * cell_cover)
+                    cover_allocation[species][cell_index] = (
+                        species_cover_allocation[i] * cell_cover
+                    )
             else:
                 for species in cell_species_list:
-                    cover_allocation[species][cell_index] = 0.0  # Empty dict if no species in the cell
+                    cover_allocation[species][
+                        cell_index
+                    ] = 0.0  # Empty dict if no species in the cell
         return cover_allocation
 
-    def _init_from_cover_allocation(self, vegparams, cover_allocation, _current_jday, rel_time):
+    def _init_from_cover_allocation(
+        self, vegparams, cover_allocation, _current_jday, rel_time
+    ):
         plantspecies = []
         for species in vegparams:
             if species == "null":
@@ -322,9 +335,7 @@ class GenVeg(Component, PlantGrowth):
         else:
             self._par_method = "direct_input"
         try:
-            self._soil_water = self._grid["cell"]["soil_water__volume_fraction"][
-                :
-            ]
+            self._soil_water = self._grid["cell"]["soil_water__volume_fraction"][:]
         except KeyError:
             msg = (
                 "Soil moisture field is not found. "
@@ -382,12 +393,14 @@ class GenVeg(Component, PlantGrowth):
             self._soil_water,
             self._field_capacity,
             out=np.zeros_like(self._soil_water),
-            where=(self._soil_water > self._field_capacity)
+            where=(self._soil_water > self._field_capacity),
         )
         _rel_saturation = _frac_above_fc / (1 - self._field_capacity)
         all_plants = []
         for species_obj in self.plant_species:
-            species_obj._grow(_current_jday, self._par, _available_water_frac, _rel_saturation)
+            species_obj._grow(
+                _current_jday, self._par, _available_water_frac, _rel_saturation
+            )
 
         all_plants = self.combine_plant_arrays()
         all_plants = self.check_for_dispersal_success(all_plants)
@@ -501,7 +514,12 @@ class GenVeg(Component, PlantGrowth):
         new_pups = all_plants[~np.isnan(all_plants["dispersal"]["pup_x_loc"])]
 
         if new_pups.size != 0:
-            pup_locs = tuple(zip(new_pups["dispersal"]["pup_x_loc"], new_pups["dispersal"]["pup_y_loc"]))
+            pup_locs = tuple(
+                zip(
+                    new_pups["dispersal"]["pup_x_loc"],
+                    new_pups["dispersal"]["pup_y_loc"],
+                )
+            )
             pup_widths = np.zeros_like(new_pups["dispersal"]["pup_x_loc"])
             loc_unoccupied = self.check_if_loc_unocc(
                 pup_locs, pup_widths, all_plants, "below"
@@ -554,7 +572,7 @@ class GenVeg(Component, PlantGrowth):
                         np.full_like(species_plants["root"], np.nan),
                     )
                 ),
-                subarray="dispersal"
+                subarray="dispersal",
             )
         return self.combine_plant_arrays()
 

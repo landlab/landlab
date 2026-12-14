@@ -1,11 +1,11 @@
 import numpy as np
 
+from .allometry import Biomass
+from .allometry import Dimensional
 from .check_objects import UnitTestChecks
 from .duration import Annual
 from .duration import Deciduous
 from .duration import Evergreen
-from .allometry import Biomass
-from .allometry import Dimensional
 
 rng = np.random.default_rng()
 
@@ -46,7 +46,9 @@ class Habit:
         return volume
 
     def calc_root_sys_width(self, shoot_sys_width, basal_width, shoot_sys_height=1):
-        volume = self._calc_canopy_volume(shoot_sys_width, basal_width, shoot_sys_height)
+        volume = self._calc_canopy_volume(
+            shoot_sys_width, basal_width, shoot_sys_height
+        )
         root_sys_width = (
             self.morph_params["empirical_coeffs"]["root_dia_coeffs"]["a"]
             + self.morph_params["empirical_coeffs"]["root_dia_coeffs"]["b"] * volume
@@ -66,7 +68,11 @@ class Habit:
         allometry_method = species_params["morph_params"]["allometry_method"]
         allometry = {
             "min-max": Biomass(species_params, empirical_coeffs, cm=False),
-            "user_defined": Dimensional(species_params, species_params["morph_params"]["empirical_coeffs"], cm=True),
+            "user_defined": Dimensional(
+                species_params,
+                species_params["morph_params"]["empirical_coeffs"],
+                cm=True,
+            ),
             "default": Dimensional(species_params, empirical_coeffs, cm=True),
         }
         return allometry[allometry_method]
@@ -80,15 +86,11 @@ class Habit:
         green_parts=("leaf"),
     ):
         duration = {
-            "annual": Annual(
-                species_grow_params, duration_params, dt
-            ),
+            "annual": Annual(species_grow_params, duration_params, dt),
             "perennial deciduous": Deciduous(
                 species_grow_params, duration_params, dt, green_parts
             ),
-            "perennial evergreen": Evergreen(
-                species_grow_params, duration_params, dt
-            ),
+            "perennial evergreen": Evergreen(species_grow_params, duration_params, dt),
         }
         return duration[duration_val]
 
@@ -104,17 +106,28 @@ class Habit:
     def estimate_abg_biomass_from_cover(self, plants):
         # Edit to derive back from percent cover assuming cover for grasses is more reflective of basal diameter than canopy area
         canopy_area = self._calc_canopy_area_from_shoot_width(plants["shoot_sys_width"])
-        est_abg_biomass = self.allometry.calc_abg_biomass_from_dim(canopy_area, "canopy_area")
+        est_abg_biomass = self.allometry.calc_abg_biomass_from_dim(
+            canopy_area, "canopy_area"
+        )
         return est_abg_biomass
 
     def senesce(self, plants, ns_green_mass, persistent_mass):
         plants = self.duration.senesce(plants, ns_green_mass, persistent_mass)
         return plants
 
-    def set_initial_cover(self, cover_area: float, species_name: str, pidval: int, cell_index: int, plant_array: np.ndarray):
+    def set_initial_cover(
+        self,
+        cover_area: float,
+        species_name: str,
+        pidval: int,
+        cell_index: int,
+        plant_array: np.ndarray,
+    ):
         # Randomly creates a percent cover
         plant_cover = []
-        min_cover_area = 1.2 * self._calc_canopy_area_from_shoot_width(self.morph_params["shoot_sys_width"]["min"])
+        min_cover_area = 1.2 * self._calc_canopy_area_from_shoot_width(
+            self.morph_params["shoot_sys_width"]["min"]
+        )
         while cover_area > min_cover_area:
             # Make this a call to species->habit->allometry
             shoot_sys_width = rng.uniform(
@@ -122,18 +135,22 @@ class Habit:
                 high=self.morph_params["shoot_sys_width"]["max"],
                 size=1,
             )
-            plant_canopy_area = self._calc_canopy_area_from_shoot_width(
-                shoot_sys_width
-            )
+            plant_canopy_area = self._calc_canopy_area_from_shoot_width(shoot_sys_width)
             if cover_area > plant_canopy_area:
                 plant_cover.append(shoot_sys_width)
                 cover_area -= plant_canopy_area
                 num_elements = len(plant_cover)
-        end_pidval = (pidval + num_elements)
-        plant_array["shoot_sys_width"][pidval: end_pidval] = np.array(plant_cover).flatten()
-        plant_array["species"][pidval: end_pidval] = np.repeat(species_name, num_elements)
-        plant_array["pid"][pidval: end_pidval] = np.arange(pidval, end_pidval)
-        plant_array["cell_index"][pidval: end_pidval] = np.repeat(cell_index, num_elements)
+        end_pidval = pidval + num_elements
+        plant_array["shoot_sys_width"][pidval:end_pidval] = np.array(
+            plant_cover
+        ).flatten()
+        plant_array["species"][pidval:end_pidval] = np.repeat(
+            species_name, num_elements
+        )
+        plant_array["pid"][pidval:end_pidval] = np.arange(pidval, end_pidval)
+        plant_array["cell_index"][pidval:end_pidval] = np.repeat(
+            cell_index, num_elements
+        )
         return (end_pidval, plant_array)
 
     def set_initial_biomass(self, plants, in_growing_season):
@@ -161,7 +178,7 @@ class Forbherb(Habit):
             "height_coeffs": {"a": -2.7057, "b": 0.2084},
             "canopy_area_coeffs": {"a": np.log(60), "b": 1.5},
             "root_dia_coeffs": {"a": 0.08, "b": 0.24},
-        }
+        },
     ):
         # Using functional forms from BiomeE and data from Lu et al 2016
         # for height and basal diameter and relationship from BiomeE
@@ -181,24 +198,36 @@ class Graminoid(Habit):
                 "C3": {
                     "basal_dia_coeffs": {"a": 0.5093, "b": 0.47},
                     "height_coeffs": {"a": np.log(0.232995), "b": 0.619077},
-                    "canopy_area_coeffs": {"a": np.log(0.23702483 * 0.2329925**0.9459644), "b": 0.72682 + (0.619077 * 0.9459644)},
+                    "canopy_area_coeffs": {
+                        "a": np.log(0.23702483 * 0.2329925**0.9459644),
+                        "b": 0.72682 + (0.619077 * 0.9459644),
+                    },
                 },
                 "C4": {
                     "basal_dia_coeffs": {"a": -0.1988, "b": 0.3803},
                     "height_coeffs": {"a": np.log(0.2776634), "b": 0.4176197},
-                    "canopy_area_coeffs": {"a": np.log(0.06669907 * 0.2776634**0.2002879), "b": 1.3043469 + (0.4176197 * 0.2002879)},
+                    "canopy_area_coeffs": {
+                        "a": np.log(0.06669907 * 0.2776634**0.2002879),
+                        "b": 1.3043469 + (0.4176197 * 0.2002879),
+                    },
                 },
             },
             "annual": {
                 "C3": {
                     "basal_dia_coeffs": {"a": 0.4111, "b": 0.4498},
                     "height_coeffs": {"a": np.log(0.1476171), "b": 0.6995105},
-                    "canopy_area_coeffs": {"a": np.log(0.12826361 * 0.1476171**0.7576721), "b": 0.7134629 + (0.6995105 * 0.7576721)},
+                    "canopy_area_coeffs": {
+                        "a": np.log(0.12826361 * 0.1476171**0.7576721),
+                        "b": 0.7134629 + (0.6995105 * 0.7576721),
+                    },
                 },
                 "C4": {
                     "basal_dia_coeffs": {"a": -0.1571, "b": 0.44},
                     "height_coeffs": {"a": np.log(0.4204882), "b": 0.5194908},
-                    "canopy_area_coeffs": {"a": np.log(0.25749493 * 0.4204882**0.5700335), "b": 1.0866763 + (0.5194908 * 0.5700335)},
+                    "canopy_area_coeffs": {
+                        "a": np.log(0.25749493 * 0.4204882**0.5700335),
+                        "b": 1.0866763 + (0.5194908 * 0.5700335),
+                    },
                 },
             },
         },
@@ -223,56 +252,68 @@ class Graminoid(Habit):
 
     def estimate_abg_biomass_from_cover(self, plants):
         # Edit to derive back from percent cover assuming cover for grasses is more reflective of basal diameter than canopy area
-        est_abg_biomass = self.allometry.calc_abg_biomass_from_dim(plants["basal_dia"], "basal_dia", cm=self.allometry.cm)
+        est_abg_biomass = self.allometry.calc_abg_biomass_from_dim(
+            plants["basal_dia"], "basal_dia", cm=self.allometry.cm
+        )
         return est_abg_biomass
 
-    def set_initial_cover(self, cover_area, species_name, pidval, cell_index, plant_array):
+    def set_initial_cover(
+        self, cover_area, species_name, pidval, cell_index, plant_array
+    ):
         # Randomly creates a percent cover
         # Change this to build list of tuples then convert to small record array with same dtypes
         plant_cover = []
-        min_cover_area = 1.2 * self._calc_canopy_area_from_shoot_width(self.morph_params["basal_dia"]["min"])
+        min_cover_area = 1.2 * self._calc_canopy_area_from_shoot_width(
+            self.morph_params["basal_dia"]["min"]
+        )
         while cover_area > min_cover_area:
             basal_dia = rng.uniform(
                 low=self.morph_params["basal_dia"]["min"],
                 high=self.morph_params["basal_dia"]["max"],
                 size=1,
             )
-            plant_area = self._calc_canopy_area_from_shoot_width(
-                basal_dia
-            )
+            plant_area = self._calc_canopy_area_from_shoot_width(basal_dia)
             if cover_area > plant_area:
                 plant_cover.append(basal_dia)
                 cover_area -= plant_area
         num_elements = len(plant_cover)
-        end_pidval = (pidval + num_elements)
-        plant_array["basal_dia"][pidval: end_pidval] = np.array(plant_cover).flatten()
-        plant_array["species"][pidval: end_pidval] = np.repeat(species_name, num_elements)
-        plant_array["pid"][pidval: end_pidval] = np.arange(pidval, end_pidval)
-        plant_array["cell_index"][pidval: end_pidval] = np.repeat(cell_index, num_elements)
+        end_pidval = pidval + num_elements
+        plant_array["basal_dia"][pidval:end_pidval] = np.array(plant_cover).flatten()
+        plant_array["species"][pidval:end_pidval] = np.repeat(
+            species_name, num_elements
+        )
+        plant_array["pid"][pidval:end_pidval] = np.arange(pidval, end_pidval)
+        plant_array["cell_index"][pidval:end_pidval] = np.repeat(
+            cell_index, num_elements
+        )
         return (end_pidval, plant_array)
 
 
 class Shrub(Habit):
-    def __init__(self, params, dt, empirical_coeffs={
-        "basal_dia_coeffs": {
-            "a": np.log(2500),
-            "b": 2.5,
+    def __init__(
+        self,
+        params,
+        dt,
+        empirical_coeffs={
+            "basal_dia_coeffs": {
+                "a": np.log(2500),
+                "b": 2.5,
+            },
+            "canopy_area_coeffs": {
+                "a": np.log(120),
+                "b": 1.5,
+            },
+            "height_coeffs": {
+                "a": np.log(20),
+                "b": 0.5,
+            },
+            "root_dia_coeffs": {
+                "a": 0.35,
+                "b": 0.31,
+            },
         },
-        "canopy_area_coeffs": {
-            "a": np.log(120),
-            "b": 1.5,
-        },
-        "height_coeffs": {
-            "a": np.log(20),
-            "b": 0.5,
-        },
-        "root_dia_coeffs": {
-            "a": 0.35,
-            "b": 0.31,
-        },
-    },
     ):
-        green_parts = ("leaf")
+        green_parts = "leaf"
         allometry = self._select_allometry_class(params, empirical_coeffs)
         super().__init__(params, allometry, dt, green_parts)
         # Shrub morphology - note these relationships will compound uncertainty

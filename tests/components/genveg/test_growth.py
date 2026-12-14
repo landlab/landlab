@@ -1,6 +1,8 @@
-import numpy as np
-from numpy.testing import assert_allclose, assert_array_less
 from unittest import mock
+
+import numpy as np
+from numpy.testing import assert_allclose
+from numpy.testing import assert_array_less
 
 
 def test__init_methods_run_with_array(growth_obj, example_plant_array):
@@ -18,7 +20,9 @@ def test__init_methods_run_with_array(growth_obj, example_plant_array):
         if name not in special_handling:
             assert_allclose(init_array[name][:n_plants], example_plant_array[name])
         elif name == "species":
-            assert np.all(init_array[name][:n_plants]) == np.all(example_plant_array[name])
+            assert np.all(init_array[name][:n_plants]) == np.all(
+                example_plant_array[name]
+            )
         else:
             dispersal_subs = [
                 "pup_x_loc",
@@ -28,10 +32,13 @@ def test__init_methods_run_with_array(growth_obj, example_plant_array):
                 "seedling_y_loc",
                 "seedling_reserve",
                 "rand_x_loc",
-                "rand_y_loc"
+                "rand_y_loc",
             ]
             for sub_name in dispersal_subs:
-                assert_allclose(init_array[:n_plants]["dispersal"][sub_name], example_plant_array["dispersal"][sub_name])
+                assert_allclose(
+                    init_array[:n_plants]["dispersal"][sub_name],
+                    example_plant_array["dispersal"][sub_name],
+                )
     pd_out = growth_obj.record_plants.dataset.to_dataframe()
     col_map = {
         "species": "vegetation__species",
@@ -51,7 +58,7 @@ def test__init_methods_run_with_array(growth_obj, example_plant_array):
         "root_sys_width": "vegetation__root_sys_diameter",
         "root_sys_depth": "vegetation__root_depth",
         "plant_age": "vegetation__plant_age",
-        "n_stems": "vegetation__stem_count"
+        "n_stems": "vegetation__stem_count",
     }
     for array_col, pd_col in col_map.items():
         if pd_col not in special_handling:
@@ -64,7 +71,9 @@ def test__init_plants_from_grid(cover_growth_obj):
     # species cover properly
     # Init: creates plants, initialize plants, calculates n_plants,
     # creates data record of plants
-    array = cover_growth_obj._init_plants_from_grid(True, np.ones_like(cover_growth_obj._grid.at_cell["vegetation__cover_fraction"]))
+    array = cover_growth_obj._init_plants_from_grid(
+        True, np.ones_like(cover_growth_obj._grid.at_cell["vegetation__cover_fraction"])
+    )
     basal_dias = array["basal_dia"]
     occupied_area = np.sum(basal_dias**2 * np.pi / 4)
     area_left = cover_growth_obj._grid.area_of_cell[0] * 0.907 - occupied_area
@@ -81,7 +90,9 @@ def test_species_plants(growth_obj, example_plant_array):
         if name not in special_handling:
             assert_allclose(plant_out[name][:n_plants], example_plant_array[name])
         elif name == "species":
-            assert np.all(plant_out[name][:n_plants]) == np.all(example_plant_array[name])
+            assert np.all(plant_out[name][:n_plants]) == np.all(
+                example_plant_array[name]
+            )
         else:
             dispersal_subs = [
                 "pup_x_loc",
@@ -91,10 +102,13 @@ def test_species_plants(growth_obj, example_plant_array):
                 "seedling_y_loc",
                 "seedling_reserve",
                 "rand_x_loc",
-                "rand_y_loc"
+                "rand_y_loc",
             ]
             for sub_name in dispersal_subs:
-                assert_allclose(plant_out[:n_plants]["dispersal"][sub_name], example_plant_array["dispersal"][sub_name])
+                assert_allclose(
+                    plant_out[:n_plants]["dispersal"][sub_name],
+                    example_plant_array["dispersal"][sub_name],
+                )
 
 
 def test_update_plants(growth_obj, example_plant_array):
@@ -108,7 +122,9 @@ def test_update_plants(growth_obj, example_plant_array):
     assert_allclose(plants_out["leaf"][0:2], var_vals[1])
     var_names = ["pup_x_loc", "pup_y_loc", "seedling_x_loc"]
     var_vals = [[np.nan, np.nan], [np.nan, np.nan], [[np.nan] * 10, [np.nan] * 10]]
-    plants_out = growth_obj.update_plants(var_names, pids, var_vals, subarray="dispersal")
+    plants_out = growth_obj.update_plants(
+        var_names, pids, var_vals, subarray="dispersal"
+    )
     assert_allclose(plants_out["dispersal"]["pup_x_loc"][0:2], var_vals[0])
     assert_allclose(plants_out["dispersal"]["pup_y_loc"][0:2], var_vals[1])
     assert_allclose(plants_out["dispersal"]["seedling_x_loc"][0:2], var_vals[2])
@@ -133,7 +149,7 @@ def test_add_new_plants_increase_array_size(growth_obj, example_plant_array):
     current_plants = growth_obj.n_plants
     num_empty = max_plants - current_plants
     array_add = example_plant_array.size
-    iterations = np.ceil((num_empty / array_add)).astype(int)
+    iterations = np.ceil(num_empty / array_add).astype(int)
     gro_obj = growth_obj
     for i in range(iterations[0] + 1):
         gro_obj.plants = gro_obj.add_new_plants(example_plant_array, rel_time)
@@ -167,7 +183,7 @@ def test_set_event_flags(growth_obj):
         ["_in_growing_season", "_in_senescence_period"],
         ["_in_growing_season", "_in_senescence_period"],
         ["_is_dormant_day"],
-        []
+        [],
     ]
     for day_flag in zip(jdays_to_test, flags_to_change):
         today_dict = assert_dict.copy()
@@ -180,7 +196,7 @@ def test_set_event_flags(growth_obj):
     evergreen_vals = {
         "growing_season_start": np.nan,
         "growing_season_end": np.nan,
-        "senescence_start": np.nan
+        "senescence_start": np.nan,
     }
     evergreen_obj = growth_obj
     evergreen_obj.species_duration_params.update(evergreen_vals)
@@ -198,7 +214,9 @@ def test_kill_small_plants(growth_obj, example_plant_array):
     plants["leaf"][0] = 0.01
     plants["stem"][0] = 0.01
     min_biomass = gro_obj.species_grow_params["plant_part_min"]
-    gro_obj.species_grow_params["min_growth_biomass"] = min_biomass["root"] + min_biomass["stem"] + min_biomass["leaf"]
+    gro_obj.species_grow_params["min_growth_biomass"] = (
+        min_biomass["root"] + min_biomass["stem"] + min_biomass["leaf"]
+    )
     plants_out = gro_obj.kill_small_plants(plants)
     parts = ["root", "leaf", "stem"]
     for part in parts:
@@ -218,7 +236,9 @@ def test_remove_plants(growth_obj):
     gro_obj.plants["dead_stem"][0] = 0.01
     gro_obj.plants["dead_reproductive"][0] = 0.01
     min_biomass = gro_obj.species_grow_params["plant_part_min"]
-    gro_obj.species_grow_params["min_growth_biomass"] = min_biomass["root"] + min_biomass["stem"] + min_biomass["leaf"]
+    gro_obj.species_grow_params["min_growth_biomass"] = (
+        min_biomass["root"] + min_biomass["stem"] + min_biomass["leaf"]
+    )
     gro_obj.remove_plants()
     assert gro_obj.n_plants == 7
     assert gro_obj.plants["pid"][0] == 1  # what am i testing here?
@@ -230,7 +250,8 @@ def test_save_plant_output(growth_obj, example_plant_array):
     rel_time = 200
     gro_obj = growth_obj
     gro_obj.save_plant_output(
-        rel_time, [
+        rel_time,
+        [
             "dead_root",
             "dead_leaf",
             "dead_stem",
@@ -244,7 +265,7 @@ def test_save_plant_output(growth_obj, example_plant_array):
             "root_sys_depth",
             "plant_age",
             "n_stems",
-        ]
+        ],
     )
     pd_out = gro_obj.record_plants.dataset.to_dataframe()
     assert pd_out.index[-1][0] == rel_time

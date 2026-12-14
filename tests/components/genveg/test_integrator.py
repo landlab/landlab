@@ -2,7 +2,6 @@ import numpy as np
 
 from landlab.components import GenVeg
 
-
 # def test_check_for_dispersal_success(
 #     example_plant_array, one_cell_grid, example_input_params
 # ):
@@ -35,6 +34,3 @@ def test_check_for_grid_fields(genveg_obj, one_cell_grid):
 
 def test_run_one_step(genveg_obj, one_cell_grid, example_plant):
     pass
-
-
-

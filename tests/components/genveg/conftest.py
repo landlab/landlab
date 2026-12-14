@@ -2,13 +2,19 @@ import numpy as np
 import pytest
 
 from landlab import RasterModelGrid
-from landlab.components.genveg.integrator import GenVeg
+from landlab.components.genveg.allometry import Biomass
+from landlab.components.genveg.allometry import Dimensional
+from landlab.components.genveg.dispersal import Clonal
+from landlab.components.genveg.dispersal import Random
+from landlab.components.genveg.dispersal import Seed
+from landlab.components.genveg.duration import Annual
+from landlab.components.genveg.duration import Deciduous
+from landlab.components.genveg.duration import Evergreen
 from landlab.components.genveg.growth import PlantGrowth
-from landlab.components.genveg.allometry import Biomass, Dimensional
-from landlab.components.genveg.duration import Annual, Deciduous, Evergreen
-from landlab.components.genveg.habit import Habit, Graminoid
+from landlab.components.genveg.habit import Graminoid
+from landlab.components.genveg.habit import Habit
+from landlab.components.genveg.integrator import GenVeg
 from landlab.components.genveg.species import Species
-from landlab.components.genveg.dispersal import Clonal, Seed, Random
 
 
 @pytest.fixture(autouse=True)
@@ -224,7 +230,7 @@ def example_input_params():
                 "p_type": "C3",
                 "reproductive_modes": ["clonal", "seed", "random"],
                 "species": "BTS",
-                "storage": "belowground"
+                "storage": "belowground",
             },
         }
     }
@@ -261,16 +267,19 @@ def example_plant():
         ("live_leaf_area", float),
         ("plant_age", float),
         ("n_stems", int),
-        ("dispersal", [
-            ("pup_x_loc", float),
-            ("pup_y_loc", float),
-            ("pup_cost", float),
-            ("seedling_x_loc", float, (10,)),
-            ("seedling_y_loc", float, (10,)),
-            ("seedling_reserve", float),
-            ("random_x_loc", float, (10,)),
-            ("random_y_loc", float, (10,)),
-        ]),
+        (
+            "dispersal",
+            [
+                ("pup_x_loc", float),
+                ("pup_y_loc", float),
+                ("pup_cost", float),
+                ("seedling_x_loc", float, (10,)),
+                ("seedling_y_loc", float, (10,)),
+                ("seedling_reserve", float),
+                ("random_x_loc", float, (10,)),
+                ("random_y_loc", float, (10,)),
+            ],
+        ),
         ("item_id", int),
     ]
     plants = np.empty(1, dtype=dtypes)
@@ -367,16 +376,19 @@ def example_plant_array(set_random_seed):
         ("live_leaf_area", float),
         ("plant_age", float),
         ("n_stems", int),
-        ("dispersal", [
-            ("pup_x_loc", float),
-            ("pup_y_loc", float),
-            ("pup_cost", float),
-            ("seedling_x_loc", float, (10,)),
-            ("seedling_y_loc", float, (10,)),
-            ("seedling_reserve", float),
-            ("rand_x_loc", float, (10,)),
-            ("rand_y_loc", float, (10,)),
-        ]),
+        (
+            "dispersal",
+            [
+                ("pup_x_loc", float),
+                ("pup_y_loc", float),
+                ("pup_cost", float),
+                ("seedling_x_loc", float, (10,)),
+                ("seedling_y_loc", float, (10,)),
+                ("seedling_reserve", float),
+                ("rand_x_loc", float, (10,)),
+                ("rand_y_loc", float, (10,)),
+            ],
+        ),
         ("item_id", int),
     ]
     plants = np.empty(100, dtype=dtypes)
@@ -437,10 +449,54 @@ def example_plant_array(set_random_seed):
     plants["dead_leaf"] = plants["leaf"] * 0.25
     plants["dead_reproductive"] = plants["reproductive"] * 0.25
     # ran rng.uniform(low=0, high=260, size=4) to gain the four below so i can unit test
-    plants["dead_root_age"] = np.array([1094.035397, 267.2368885, 382.4262438, 347.6774074, 1017.381215, 911.6529431, 314.3525663, 982.1220087])
-    plants["dead_leaf_age"] = np.array([1329.561664, 1352.338509, 1238.787392, 1433.019734, 1348.797247, 735.8478796, 1177.379645, 234.6844825])
-    plants["dead_stem_age"] = np.array([1315.902291, 1453.913069, 688.1424854, 329.2440673, 1362.62031, 457.1701171, 1377.041709, 1364.471028])
-    plants["dead_reproductive_age"] = np.array([507.8777074, 1121.713079, 204.4386012, 1073.25249, 660.3439315, 426.4383309, 1261.53064, 1085.549562])
+    plants["dead_root_age"] = np.array(
+        [
+            1094.035397,
+            267.2368885,
+            382.4262438,
+            347.6774074,
+            1017.381215,
+            911.6529431,
+            314.3525663,
+            982.1220087,
+        ]
+    )
+    plants["dead_leaf_age"] = np.array(
+        [
+            1329.561664,
+            1352.338509,
+            1238.787392,
+            1433.019734,
+            1348.797247,
+            735.8478796,
+            1177.379645,
+            234.6844825,
+        ]
+    )
+    plants["dead_stem_age"] = np.array(
+        [
+            1315.902291,
+            1453.913069,
+            688.1424854,
+            329.2440673,
+            1362.62031,
+            457.1701171,
+            1377.041709,
+            1364.471028,
+        ]
+    )
+    plants["dead_reproductive_age"] = np.array(
+        [
+            507.8777074,
+            1121.713079,
+            204.4386012,
+            1073.25249,
+            660.3439315,
+            426.4383309,
+            1261.53064,
+            1085.549562,
+        ]
+    )
     # plants["dead_root_age"] = rng.uniform(low=0, high=(365 * 2), size=plants.size)
     # plants["dead_leaf_age"] = rng.uniform(low=0, high=290, size=plants.size)
     # plants["dead_stem_age"] = rng.uniform(low=0, high=290, size=plants.size)
@@ -489,7 +545,7 @@ def one_cell_grid():
         at="cell",
         units="W/m^2",
     )
-    plant_list = [['BTS']]
+    plant_list = [["BTS"]]
     _ = grid.add_field(
         "vegetation__plant_species",
         np.random.default_rng().choice(plant_list, grid.number_of_cells),
@@ -500,7 +556,7 @@ def one_cell_grid():
         "vegetation__cover_fraction",
         np.ones(grid.number_of_cells),
         at="cell",
-        units="sq m/sq m"
+        units="sq m/sq m",
     )
     _ = grid.add_field(
         "vegetation__total_biomass",
@@ -550,13 +606,13 @@ def two_cell_grid():
         "vegetation__plant_species",
         np.full(grid.number_of_cells, ["Corn"]),
         at="cell",
-        units="list of strings"
+        units="list of strings",
     )
     _ = grid.add_field(
         "vegetation__cover_fraction",
         np.ones(grid.number_of_cells),
         at="cell",
-        units="sq m/sq m"
+        units="sq m/sq m",
     )
     _ = grid.add_field(
         "vegetation__total_biomass",
@@ -578,10 +634,20 @@ def biomass_minmax(example_input_params):
     params = example_input_params["BTS"]
     params["grow_params"]["abg_biomass"] = {}
     params["morph_params"]["canopy_area"] = {}
-    params["grow_params"]["abg_biomass"]["min"] = params["grow_params"]["plant_part_min"]["leaf"] + params["grow_params"]["plant_part_min"]["stem"]
-    params["grow_params"]["abg_biomass"]["max"] = params["grow_params"]["plant_part_max"]["leaf"] + params["grow_params"]["plant_part_max"]["stem"]
-    params["morph_params"]["canopy_area"]["min"] = params["morph_params"]["shoot_sys_width"]["min"]**2 * 0.25 * np.pi
-    params["morph_params"]["canopy_area"]["max"] = params["morph_params"]["shoot_sys_width"]["max"]**2 * 0.25 * np.pi
+    params["grow_params"]["abg_biomass"]["min"] = (
+        params["grow_params"]["plant_part_min"]["leaf"]
+        + params["grow_params"]["plant_part_min"]["stem"]
+    )
+    params["grow_params"]["abg_biomass"]["max"] = (
+        params["grow_params"]["plant_part_max"]["leaf"]
+        + params["grow_params"]["plant_part_max"]["stem"]
+    )
+    params["morph_params"]["canopy_area"]["min"] = (
+        params["morph_params"]["shoot_sys_width"]["min"] ** 2 * 0.25 * np.pi
+    )
+    params["morph_params"]["canopy_area"]["max"] = (
+        params["morph_params"]["shoot_sys_width"]["max"] ** 2 * 0.25 * np.pi
+    )
     return Biomass(params)
 
 
@@ -591,14 +657,27 @@ def dimensional_default(example_input_params):
     params["morph_params"]["allometry_method"] = "default"
     params["grow_params"]["abg_biomass"] = {}
     params["morph_params"]["canopy_area"] = {}
-    params["grow_params"]["abg_biomass"]["min"] = params["grow_params"]["plant_part_min"]["leaf"] + params["grow_params"]["plant_part_min"]["stem"]
-    params["grow_params"]["abg_biomass"]["max"] = params["grow_params"]["plant_part_max"]["leaf"] + params["grow_params"]["plant_part_max"]["stem"]
-    params["morph_params"]["canopy_area"]["min"] = params["morph_params"]["shoot_sys_width"]["min"]**2 * 0.25 * np.pi
-    params["morph_params"]["canopy_area"]["max"] = params["morph_params"]["shoot_sys_width"]["max"]**2 * 0.25 * np.pi
+    params["grow_params"]["abg_biomass"]["min"] = (
+        params["grow_params"]["plant_part_min"]["leaf"]
+        + params["grow_params"]["plant_part_min"]["stem"]
+    )
+    params["grow_params"]["abg_biomass"]["max"] = (
+        params["grow_params"]["plant_part_max"]["leaf"]
+        + params["grow_params"]["plant_part_max"]["stem"]
+    )
+    params["morph_params"]["canopy_area"]["min"] = (
+        params["morph_params"]["shoot_sys_width"]["min"] ** 2 * 0.25 * np.pi
+    )
+    params["morph_params"]["canopy_area"]["max"] = (
+        params["morph_params"]["shoot_sys_width"]["max"] ** 2 * 0.25 * np.pi
+    )
     empirical_coeffs = {
         "basal_dia_coeffs": {"a": 0.5093, "b": 0.47},
         "height_coeffs": {"a": np.log(0.232995), "b": 0.619077},
-        "canopy_area_coeffs": {"a": np.log(0.23702483 * 0.2329925**0.9459644), "b": 0.72682 + (0.619077 * 0.9459644)},
+        "canopy_area_coeffs": {
+            "a": np.log(0.23702483 * 0.2329925**0.9459644),
+            "b": 0.72682 + (0.619077 * 0.9459644),
+        },
     }
     yield Dimensional(params, empirical_coeffs)
 
@@ -609,14 +688,27 @@ def dimensional_user(example_input_params):
     params["morph_params"]["allometry_method"] = "user-defined"
     params["grow_params"]["abg_biomass"] = {}
     params["morph_params"]["canopy_area"] = {}
-    params["grow_params"]["abg_biomass"]["min"] = params["grow_params"]["plant_part_min"]["leaf"] + params["grow_params"]["plant_part_min"]["stem"]
-    params["grow_params"]["abg_biomass"]["max"] = params["grow_params"]["plant_part_max"]["leaf"] + params["grow_params"]["plant_part_max"]["stem"]
-    params["morph_params"]["canopy_area"]["min"] = params["morph_params"]["shoot_sys_width"]["min"]**2 * 0.25 * np.pi
-    params["morph_params"]["canopy_area"]["max"] = params["morph_params"]["shoot_sys_width"]["max"]**2 * 0.25 * np.pi
+    params["grow_params"]["abg_biomass"]["min"] = (
+        params["grow_params"]["plant_part_min"]["leaf"]
+        + params["grow_params"]["plant_part_min"]["stem"]
+    )
+    params["grow_params"]["abg_biomass"]["max"] = (
+        params["grow_params"]["plant_part_max"]["leaf"]
+        + params["grow_params"]["plant_part_max"]["stem"]
+    )
+    params["morph_params"]["canopy_area"]["min"] = (
+        params["morph_params"]["shoot_sys_width"]["min"] ** 2 * 0.25 * np.pi
+    )
+    params["morph_params"]["canopy_area"]["max"] = (
+        params["morph_params"]["shoot_sys_width"]["max"] ** 2 * 0.25 * np.pi
+    )
     empirical_coeffs = {
         "basal_dia_coeffs": {"a": 0.5093, "b": 0.47},
         "height_coeffs": {"a": np.log(0.232995), "b": 0.619077},
-        "canopy_area_coeffs": {"a": np.log(0.23702483 * 0.2329925**0.9459644), "b": 0.72682 + (0.619077 * 0.9459644)},
+        "canopy_area_coeffs": {
+            "a": np.log(0.23702483 * 0.2329925**0.9459644),
+            "b": 0.72682 + (0.619077 * 0.9459644),
+        },
     }
     yield Dimensional(params, empirical_coeffs)
 
@@ -626,11 +718,23 @@ def habit_object(example_input_params):
     params = example_input_params["BTS"]
     params["grow_params"]["abg_biomass"] = {}
     params["morph_params"]["canopy_area"] = {}
-    params["grow_params"]["abg_biomass"]["min"] = params["grow_params"]["plant_part_min"]["leaf"] + params["grow_params"]["plant_part_min"]["stem"]
-    params["grow_params"]["abg_biomass"]["max"] = params["grow_params"]["plant_part_max"]["leaf"] + params["grow_params"]["plant_part_max"]["stem"]
-    params["morph_params"]["canopy_area"]["min"] = params["morph_params"]["shoot_sys_width"]["min"]**2 * 0.25 * np.pi
-    params["morph_params"]["canopy_area"]["max"] = params["morph_params"]["shoot_sys_width"]["max"]**2 * 0.25 * np.pi
-    allometry = Biomass(params, empirical_coeffs={"root_dia_coeffs": {"a": 0.08, "b": 0.24}})
+    params["grow_params"]["abg_biomass"]["min"] = (
+        params["grow_params"]["plant_part_min"]["leaf"]
+        + params["grow_params"]["plant_part_min"]["stem"]
+    )
+    params["grow_params"]["abg_biomass"]["max"] = (
+        params["grow_params"]["plant_part_max"]["leaf"]
+        + params["grow_params"]["plant_part_max"]["stem"]
+    )
+    params["morph_params"]["canopy_area"]["min"] = (
+        params["morph_params"]["shoot_sys_width"]["min"] ** 2 * 0.25 * np.pi
+    )
+    params["morph_params"]["canopy_area"]["max"] = (
+        params["morph_params"]["shoot_sys_width"]["max"] ** 2 * 0.25 * np.pi
+    )
+    allometry = Biomass(
+        params, empirical_coeffs={"root_dia_coeffs": {"a": 0.08, "b": 0.24}}
+    )
     yield Habit(params, allometry, dt=1, green_parts=("leaf", "stem"))
 
 
@@ -639,16 +743,26 @@ def graminoid_object(example_input_params):
     params = example_input_params["BTS"]
     params["grow_params"]["abg_biomass"] = {}
     params["morph_params"]["canopy_area"] = {}
-    params["grow_params"]["abg_biomass"]["min"] = params["grow_params"]["plant_part_min"]["leaf"] + params["grow_params"]["plant_part_min"]["stem"]
-    params["grow_params"]["abg_biomass"]["max"] = params["grow_params"]["plant_part_max"]["leaf"] + params["grow_params"]["plant_part_max"]["stem"]
-    params["morph_params"]["canopy_area"]["min"] = params["morph_params"]["shoot_sys_width"]["min"]**2 * 0.25 * np.pi
-    params["morph_params"]["canopy_area"]["max"] = params["morph_params"]["shoot_sys_width"]["max"]**2 * 0.25 * np.pi
+    params["grow_params"]["abg_biomass"]["min"] = (
+        params["grow_params"]["plant_part_min"]["leaf"]
+        + params["grow_params"]["plant_part_min"]["stem"]
+    )
+    params["grow_params"]["abg_biomass"]["max"] = (
+        params["grow_params"]["plant_part_max"]["leaf"]
+        + params["grow_params"]["plant_part_max"]["stem"]
+    )
+    params["morph_params"]["canopy_area"]["min"] = (
+        params["morph_params"]["shoot_sys_width"]["min"] ** 2 * 0.25 * np.pi
+    )
+    params["morph_params"]["canopy_area"]["max"] = (
+        params["morph_params"]["shoot_sys_width"]["max"] ** 2 * 0.25 * np.pi
+    )
     yield Graminoid(params, dt=1)
 
 
 @pytest.fixture
 def species_object(example_input_params, one_cell_grid):
-    dt = np.timedelta64(1, 'D')
+    dt = np.timedelta64(1, "D")
     yield Species(example_input_params["BTS"], one_cell_grid, dt=dt)
 
 
@@ -685,13 +799,13 @@ def seed(example_input_params, one_cell_grid):
         + example_input_params["BTS"]["grow_params"]["plant_part_min"]["leaf"]
         + example_input_params["BTS"]["grow_params"]["plant_part_min"]["stem"]
     )
-    dt = np.timedelta64(1, 'D')
+    dt = np.timedelta64(1, "D")
     yield Seed(example_input_params["BTS"], dt)
 
 
 @pytest.fixture
 def growth_obj(one_cell_grid, example_input_params, example_plant_array):
-    dt = np.timedelta64(1, 'D')
+    dt = np.timedelta64(1, "D")
     jday = 195
     rel_time = 194
     array = example_plant_array.copy()
@@ -711,7 +825,7 @@ def cover_growth_obj(one_cell_grid, example_input_params):
     mod_input_params = example_input_params["BTS"]
     mod_input_params["morph_params"]["basal_dia"]["min"] = 0.3568
     mod_input_params["morph_params"]["basal_dia"]["max"] = 0.3569
-    dt = np.timedelta64(1, 'D')
+    dt = np.timedelta64(1, "D")
     jday = 195
     rel_time = 194
     cover = np.ones_like(one_cell_grid.at_cell["vegetation__cover_fraction"])
@@ -721,22 +835,20 @@ def cover_growth_obj(one_cell_grid, example_input_params):
         rel_time,
         jday,
         species_params=mod_input_params,
-        species_cover=cover
+        species_cover=cover,
     )
 
 
 @pytest.fixture
 def genveg_obj(one_cell_grid, example_input_params, example_plant_array):
     plant_array = example_plant_array
-    dt = np.timedelta64(1, 'D')
+    dt = np.timedelta64(1, "D")
     current_day = np.datetime64("2019-07-14", "D")
-    input_plant_array = {
-        "BTS": plant_array
-    }
+    input_plant_array = {"BTS": plant_array}
     yield GenVeg(
         one_cell_grid,
         dt,
         current_day,
         example_input_params,
-        plant_arrays=input_plant_array
+        plant_arrays=input_plant_array,
     )

@@ -189,7 +189,7 @@ class PlantGrowth(Species):
             "root_sys_width": "vegetation__root_sys_diameter",
             "root_sys_depth": "vegetation__root_depth",
             "plant_age": "vegetation__plant_age",
-            "n_stems": "vegetation__stem_count"
+            "n_stems": "vegetation__stem_count",
         }
         self.time_ind = 1
         event_flags = self.set_event_flags(_current_jday)
@@ -227,40 +227,45 @@ class PlantGrowth(Species):
             ("live_leaf_area", float),
             ("plant_age", float),
             ("n_stems", int),
-            ("dispersal", [
-                ("pup_x_loc", float),
-                ("pup_y_loc", float),
-                ("pup_cost", float),
-                ("seedling_x_loc", float, (10,)),
-                ("seedling_y_loc", float, (10,)),
-                ("seedling_reserve", float),
-                ("rand_x_loc", float, (10,)),
-                ("rand_y_loc", float, (10,)),
-            ]),
+            (
+                "dispersal",
+                [
+                    ("pup_x_loc", float),
+                    ("pup_y_loc", float),
+                    ("pup_cost", float),
+                    ("seedling_x_loc", float, (10,)),
+                    ("seedling_y_loc", float, (10,)),
+                    ("seedling_reserve", float),
+                    ("rand_x_loc", float, (10,)),
+                    ("rand_y_loc", float, (10,)),
+                ],
+            ),
             ("item_id", int),
         ]
         self.plants = np.empty(self.max_plants, dtype=self.dtypes)
         species_cover = kwargs.get(
             "species_cover",
-            np.zeros_like(self._grid["cell"]["vegetation__total_biomass"])
+            np.zeros_like(self._grid["cell"]["vegetation__total_biomass"]),
         )
         try:
             init_plants = kwargs.get(
                 "plant_array",
-                self._init_plants_from_grid(
-                    _in_growing_season, species_cover
-                ),
+                self._init_plants_from_grid(_in_growing_season, species_cover),
             )
         except KeyError:
             msg = "GenVeg requires a pre-populated plant array or a species cover."
             raise ValueError(msg)
-        self.n_plants = np.count_nonzero(init_plants["pid"]) + 1  # add 1 to account for pid=0
+        self.n_plants = (
+            np.count_nonzero(init_plants["pid"]) + 1
+        )  # add 1 to account for pid=0
         self.plants[: self.n_plants] = init_plants[: self.n_plants]
         # Create empty Datarecord to store plant data
         # Instantiate data record
         data_vars = {}
         for array_var, record_var in self.variable_map.items():
-            data = np.reshape(self.plants[array_var][: self.n_plants], (self.n_plants, 1))
+            data = np.reshape(
+                self.plants[array_var][: self.n_plants], (self.n_plants, 1)
+            )
             data_vars[record_var] = (["item_id", "time"], data)
         self.record_plants = DataRecord(
             self._grid,
@@ -308,11 +313,15 @@ class PlantGrowth(Species):
         print(self.plants["pid"])
         if subarray is None:
             for idx, var_name in enumerate(var_names):
-                self.plants[:self.n_plants][var_name][np.isin(self.plants["pid"][:self.n_plants], pids)] = var_vals[idx]
+                self.plants[: self.n_plants][var_name][
+                    np.isin(self.plants["pid"][: self.n_plants], pids)
+                ] = var_vals[idx]
             return self.plants
         else:
             for idx, var_name in enumerate(var_names):
-                self.plants[:self.n_plants][subarray][var_name][np.isin(self.plants["pid"][:self.n_plants], pids)] = var_vals[idx]
+                self.plants[: self.n_plants][subarray][var_name][
+                    np.isin(self.plants["pid"][: self.n_plants], pids)
+                ] = var_vals[idx]
             return self.plants
 
     def add_new_plants(self, new_plants_list, _rel_time):
@@ -321,10 +330,10 @@ class PlantGrowth(Species):
         last_index = np.flatnonzero(self.plants["pid"] == last_pid).astype(int)
         (n_new_plants,) = new_plants_list.shape
         # Enlarge plant array if necessary
-        if ((n_new_plants + last_index + 1) > self.max_plants):
+        if (n_new_plants + last_index + 1) > self.max_plants:
             self.max_plants *= 2
             enlarged_plants = np.empty(self.max_plants, dtype=self.dtypes)
-            enlarged_plants[:self.n_plants] = self.plants
+            enlarged_plants[: self.n_plants] = self.plants
             self.plants = enlarged_plants
         pids = np.arange(last_pid + 1, last_pid + 1 + new_plants_list.size)
         new_plants_list["pid"] = pids
@@ -333,7 +342,7 @@ class PlantGrowth(Species):
         end_index = n_new_plants + start_index[0]
         self.plants[start_index[0] : end_index] = new_plants_list
         self.n_plants += n_new_plants
-        #check this against new approach
+        # check this against new approach
         self.record_plants.add_item(
             time=np.array([_rel_time]),
             new_item={
@@ -434,7 +443,13 @@ class PlantGrowth(Species):
         )
         return self.plants
 
-    def _grow(self, _current_jday, _grid_par, _grid_relative_water_content, _grid_relative_saturation):
+    def _grow(
+        self,
+        _current_jday,
+        _grid_par,
+        _grid_relative_water_content,
+        _grid_relative_saturation,
+    ):
         # This is the primary method in PlantGrowth and is run within each
         # GenVeg run_one_step at each timestep. This method applies new environmental
         # conditions daily from the grid, determines what processes run, and implements
@@ -530,10 +545,10 @@ class PlantGrowth(Species):
             species = self.species_plant_factors["species"]
             cell_cover = species_cover[cell_index]
             # Total cover area reduced to account for imperfect packing
-            cover_area = (
-                cell_cover * self._grid.area_of_cell[cell_index] * 0.907
+            cover_area = cell_cover * self._grid.area_of_cell[cell_index] * 0.907
+            pidval, init_plants = self.set_initial_cover(
+                cover_area, species, pidval, cell_index, init_plants
             )
-            pidval, init_plants = self.set_initial_cover(cover_area, species, pidval, cell_index, init_plants)
         init_plants = self.set_initial_biomass(init_plants, in_growing_season)
         return init_plants
 
@@ -549,9 +564,10 @@ class PlantGrowth(Species):
                     (_current_jday > durationdict["growing_season_start"])
                     & (_current_jday < durationdict["growing_season_end"])
                 )
-                or (np.isnan(durationdict["growing_season_start"])
+                or (
+                    np.isnan(durationdict["growing_season_start"])
                     or np.isnan(durationdict["growing_season_end"])
-                    )
+                )
             ),
             "_is_emergence_day": bool(
                 _current_jday == durationdict["growing_season_start"]
@@ -596,10 +612,12 @@ class PlantGrowth(Species):
         # are removed from the plant array and no longer tracked.
         min_size_dead = 0.1
         min_size_live = self.species_grow_params["min_growth_biomass"]
-        active_plants = self.plants[:self.n_plants]
+        active_plants = self.plants[: self.n_plants]
         total_live_biomass = self.sum_plant_parts(active_plants, parts="growth")
         total_dead_biomass = self.sum_plant_parts(active_plants, parts="dead")
-        remove_mask = (total_dead_biomass < min_size_dead) & (total_live_biomass < min_size_live)
+        remove_mask = (total_dead_biomass < min_size_dead) & (
+            total_live_biomass < min_size_live
+        )
         remove_plants = np.where(remove_mask)[0]
         self.plants = np.delete(self.plants, remove_plants)
         remove_array_length = len(remove_plants)
@@ -621,11 +639,11 @@ class PlantGrowth(Species):
         self.record_plants.ffill_grid_element_and_id()
         save_vars = ["species", "root", "leaf", "stem", "reproductive"]
         save_vars.extend(opt_save_vars)
-        item_ids = self.plants["item_id"][:self.n_plants]
+        item_ids = self.plants["item_id"][: self.n_plants]
         for var in save_vars:
             print(var)
             print(self.variable_map[var])
             self.record_plants.dataset[self.variable_map[var]].values[
                 item_ids, self.time_ind
-            ] = self.plants[var][:self.n_plants]
+            ] = self.plants[var][: self.n_plants]
         self.time_ind += 1

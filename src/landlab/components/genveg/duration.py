@@ -92,7 +92,7 @@ class Duration:
         root_part_log10 = solver_guess[0]
         leaf_part_log10 = solver_guess[1]
         stem_part_log10 = solver_guess[2]
-        plant_part_biomass_log10 = np.empty([(3)])
+        plant_part_biomass_log10 = np.empty([3])
 
         plant_part_biomass_log10[0] = (
             10**root_part_log10
@@ -160,9 +160,7 @@ class Perennial(Duration):
         filter = np.nonzero((ns_green_mass > 0.001) | (persistent_mass > 0.001))
         for part in self.persistent_parts:
             plants[part][filter] += (
-                ns_green_mass[filter]
-                * plants[part][filter]
-                / persistent_mass[filter]
+                ns_green_mass[filter] * plants[part][filter] / persistent_mass[filter]
             )
         for part in self.green_parts:
             plants[part][filter] -= self.death_rate[part] * plants[part][filter]

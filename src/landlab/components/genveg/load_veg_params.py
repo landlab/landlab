@@ -448,7 +448,7 @@ class VegParams:
         # points provided to prevent solver errors
         elif len(uni_xs) == 2:
             # Solve for constant (see function below)
-            #guess = self._a_b_func(uni_xs, uni_ys)
+            # guess = self._a_b_func(uni_xs, uni_ys)
             S = self._TAM_method(uni_xs=uni_xs, uni_ys=uni_ys, method=fit_method)
         # Use scipy solver to estimate sigmoid coefficients
         else:

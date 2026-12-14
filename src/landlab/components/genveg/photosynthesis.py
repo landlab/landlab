@@ -58,7 +58,7 @@ class Photosynthesis:
         )
         CO2_conc = self.init_CO2_conc
         for day_increment in self.gauss_integration_params:
-            (abscissa, weight) = day_increment
+            abscissa, weight = day_increment
             increment_hour = self._sunrise + abscissa * self._sunlit_increment
             leaf_temp_est = self.calculate_hour_temp(
                 increment_hour, _min_temperature, _max_temperature

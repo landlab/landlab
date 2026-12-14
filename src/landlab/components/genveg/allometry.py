@@ -111,7 +111,9 @@ class Dimensional(Biomass):
         shoot_sys_width = np.zeros_like(abg_biomass)
         height = np.zeros_like(abg_biomass)
         filter = np.nonzero(abg_biomass > self.abg_biomass["min"])
-        basal_dia[filter] = self._apply2_allometry_eq_for_xs(abg_biomass[filter], "basal_dia_coeffs")
+        basal_dia[filter] = self._apply2_allometry_eq_for_xs(
+            abg_biomass[filter], "basal_dia_coeffs"
+        )
         if cm is True:
             basal_dia /= 100
         shoot_sys_width[filter] = self._calc_shoot_width_from_basal_dia(

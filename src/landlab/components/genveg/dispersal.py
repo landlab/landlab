@@ -67,29 +67,38 @@ class Seed(Repro):
         """
         This method implements dispersal using an algorithm similar to Vincenot 2016.
         The log-normal distribution shape can be altered to accomodate many patterns of seed
-        distribution. Seed production is dependent on plant size and is limited by 
+        distribution. Seed production is dependent on plant size and is limited by
         biomass in the reproductive organ system.
         """
         # Tracking max seeds that can be produced based on reproductive mass available
-        max_seeds = np.floor(plants["reproductive"] / (self.seed_size * self.seed_efficiency))
+        max_seeds = np.floor(
+            plants["reproductive"] / (self.seed_size * self.seed_efficiency)
+        )
         # Partial seedlings are banked to accomodate species with low seedling production rates
         reserve_part, num_seedlings = np.modf(
             (total_biomass * self.biomass_to_seedlings * self.dt.astype(int)),
-            out=(np.zeros_like(plants["reproductive"]), np.zeros_like(plants["reproductive"])),
-            where=(total_biomass >= self.min_size_for_repro)
+            out=(
+                np.zeros_like(plants["reproductive"]),
+                np.zeros_like(plants["reproductive"]),
+            ),
+            where=(total_biomass >= self.min_size_for_repro),
         )
         num_seedlings[num_seedlings > max_seeds] = max_seeds
         plants["reproductive"] -= num_seedlings * self.seed_size / self.seed_efficiency
         plants["dispersal"]["seedling_reserve"] += reserve_part
         if plants["dispersal"]["seedling_reserve"] >= 1:
             num_seedlings += np.floor(plants["dispersal"]["seedling_reserve"])
-            plants["dispersal"]["seedling_reserve"] -= np.floor(plants["dispersal"]["seedling_reserve"])
+            plants["dispersal"]["seedling_reserve"] -= np.floor(
+                plants["dispersal"]["seedling_reserve"]
+            )
         # Loop through each plant to assign seedling locations
         for i in range(plants.size):
             count = num_seedlings[i].astype(int)
             if count == 0:
                 break
-            dist_from_plant = rng.lognormal(self.mean_dispersal_distance, self.dispersal_shape, size=count)
+            dist_from_plant = rng.lognormal(
+                self.mean_dispersal_distance, self.dispersal_shape, size=count
+            )
             dist_from_plant[dist_from_plant > self.max_dispersal_distance] = 0.0
             pup_azimuth = np.deg2rad(rng.uniform(low=0.01, high=360, size=count))
             plants["dispersal"]["seedling_x_loc"][i][:count] = (
@@ -104,27 +113,31 @@ class Seed(Repro):
 class Random(Repro):
     def __init__(self, params, cell_area, extent, reference):
         super().__init__(params)
-        self.daily_col_prob = params["disperse_params"]["daily_colonization_probability"]
+        self.daily_col_prob = params["disperse_params"][
+            "daily_colonization_probability"
+        ]
         self.cell_area = cell_area
         # Note reference is longitude-latitude and extent is y,x
         self.grid_boundary = (
             reference[1],
             reference[1] + extent[1],
             reference[0],
-            reference[0] + extent[0]
+            reference[0] + extent[0],
         )
 
     def disperse(self, plants):
-        filter = (rng.uniform(0, 1, size=plants["root"].size) > (self.daily_col_prob * self.cell_area))
+        filter = rng.uniform(0, 1, size=plants["root"].size) > (
+            self.daily_col_prob * self.cell_area
+        )
         plants["dispersal"]["rand_x_loc"][:, 0] = rng.uniform(
             low=self.grid_boundary[0],
             high=self.grid_boundary[1],
-            size=plants["root"].size
+            size=plants["root"].size,
         )
         plants["dispersal"]["rand_y_loc"][:, 0] = rng.uniform(
             low=self.grid_boundary[2],
             high=self.grid_boundary[3],
-            size=plants["root"].size
+            size=plants["root"].size,
         )
         plants["dispersal"]["rand_x_loc"][filter] = np.nan
         plants["dispersal"]["rand_y_loc"][filter] = np.nan
