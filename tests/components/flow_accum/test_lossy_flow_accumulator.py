@@ -346,7 +346,6 @@ def test_fields():
 
     assert sorted(mg.at_node) == [
         "drainage_area",
-        "flow__data_structure_delta",
         "flow__link_to_receiver_node",
         "flow__receiver_node",
         "flow__sink_flag",
@@ -364,7 +363,6 @@ def test_fields():
     fa2.run_one_step()
     assert sorted(mg2.at_node.keys()) == [
         "drainage_area",
-        "flow__data_structure_delta",
         "flow__link_to_receiver_node",
         "flow__receiver_node",
         "flow__receiver_proportions",

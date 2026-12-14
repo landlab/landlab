@@ -12,9 +12,12 @@ use FlowDirectorD8.
 import numpy as np
 
 from landlab import NodeStatus
-from landlab import VoronoiDelaunayGrid
 from landlab.components.flow_director import flow_direction_DN
 from landlab.components.flow_director.flow_director_to_one import _FlowDirectorToOne
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
+from landlab.components.flow_director.routing_method import RoutingMethod
+from landlab.grid.raster import RasterModelGrid
+from landlab.grid.voronoi import VoronoiDelaunayGrid
 
 
 class FlowDirectorSteepest(_FlowDirectorToOne):
@@ -330,8 +333,13 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
             The surface to direct flow across, default is field at node:
             topographic__elevation,.
         """
-        self._method = "D4"
+        if isinstance(grid, RasterModelGrid):
+            self._routing_method = RasterRoutingMethod.D4
+        else:
+            self._routing_method = RoutingMethod.STEEPEST
+
         super().__init__(grid, surface)
+
         self._is_Voroni = isinstance(self._grid, VoronoiDelaunayGrid)
 
         # get 'flow__link_direction' field

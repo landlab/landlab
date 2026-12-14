@@ -15,6 +15,7 @@ import numpy
 from landlab import LinkStatus
 from landlab.components.flow_director import flow_direction_DN
 from landlab.components.flow_director.flow_director_to_one import _FlowDirectorToOne
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
 
 
 class FlowDirectorD8(_FlowDirectorToOne):
@@ -159,6 +160,8 @@ class FlowDirectorD8(_FlowDirectorToOne):
         },
     }
 
+    _routing_method = RasterRoutingMethod.D8
+
     def __init__(self, grid, surface="topographic__elevation"):
         """
         Parameters
@@ -169,7 +172,6 @@ class FlowDirectorD8(_FlowDirectorToOne):
             The surface to direct flow across, default is field at node:
             topographic__elevation,.
         """
-        self._method = "D8"
         super().__init__(grid, surface)
         try:
             self._grid.nodes_at_d8

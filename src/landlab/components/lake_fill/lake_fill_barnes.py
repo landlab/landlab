@@ -11,11 +11,13 @@ import itertools
 from collections import deque
 
 import numpy as np
+from requireit import require_one_of
 
 from landlab import Component
 from landlab import NodeStatus
 from landlab import RasterModelGrid
-from landlab.components import FlowAccumulator
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
+from landlab.components.flow_director.routing_method import RoutingMethod
 from landlab.utils import StablePriorityQueue
 from landlab.utils.return_array import return_array_at_node
 
@@ -190,18 +192,6 @@ class LakeMapperBarnes(Component):
             "mapping": "node",
             "doc": "Upstream accumulated surface area contributing to the node's discharge",
         },
-        "flow__data_structure_delta": {
-            "dtype": int,
-            "intent": "inout",
-            "optional": False,
-            "units": "-",
-            "mapping": "node",
-            "doc": (
-                "Node array containing the elements delta[1:] of the data "
-                "structure 'delta' used for construction of the "
-                "downstream-to-upstream node array"
-            ),
-        },
         "flow__link_to_receiver_node": {
             "dtype": int,
             "intent": "inout",
@@ -355,24 +345,28 @@ class LakeMapperBarnes(Component):
         self._track_lakes = track_lakes
 
         # get the neighbour call set up:
-        if method not in {"Steepest", "D8"}:
-            raise ValueError(f"{method}: method must be 'Steepest' or 'D8'")
-        if method == "D8":
-            if isinstance(grid, RasterModelGrid):
-                self._allneighbors = np.concatenate(
-                    (
-                        self._grid.adjacent_nodes_at_node,
-                        self._grid.diagonal_adjacent_nodes_at_node,
-                    ),
-                    axis=1,
-                )
-            else:  # not a raster
-                raise ValueError(
-                    (
-                        "D8 is not a valid value for method if grid type is "
-                        + "{gridtype}!"
-                    ).format(gridtype=type(grid))
-                )
+        if isinstance(grid, RasterModelGrid):
+            method = require_one_of(method, allowed={"D8", "Steepest"}, name="method")
+        else:
+            method = require_one_of(method, allowed={"Steepest"}, name="method")
+
+        if isinstance(grid, RasterModelGrid):
+            self._routing_method = (
+                RasterRoutingMethod.D4
+                if method == "Steepest"
+                else RasterRoutingMethod.D8
+            )
+        else:
+            self._routing_method = RoutingMethod.STEEPEST
+
+        if self._routing_method == "D8":
+            self._allneighbors = np.concatenate(
+                (
+                    self._grid.adjacent_nodes_at_node,
+                    self._grid.diagonal_adjacent_nodes_at_node,
+                ),
+                axis=1,
+            )
         else:
             self._allneighbors = self._grid.adjacent_nodes_at_node
 
@@ -446,6 +440,8 @@ class LakeMapperBarnes(Component):
                 self._neighbor_lengths = self._grid.length_of_link
 
         if reaccumulate_flow:
+            from landlab.components import FlowAccumulator
+
             if not redirect_flow_steepest_descent:
                 raise ValueError(
                     "You must also redirect_flow_steepest_descent if you "
@@ -461,6 +457,11 @@ class LakeMapperBarnes(Component):
             self._fill_one_node = _fill_one_node_to_flat
         else:
             self._fill_one_node = self._fill_one_node_to_slant
+
+    @property
+    def routing_method(self) -> RoutingMethod | RasterRoutingMethod:
+        """The routing method."""
+        return self._routing_method
 
     def _fill_one_node_to_slant(
         self, fill_surface, all_neighbors, pitq, openq, closedq, ignore_overfill

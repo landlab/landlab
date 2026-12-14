@@ -7,6 +7,10 @@
 
 
 import numpy as np
+from requireit import require_one_of
+
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
+from landlab.components.flow_director.routing_method import RoutingMethod
 
 from ...core.model_component import Component
 from ...core.utils import as_id_array
@@ -224,11 +228,13 @@ class DepressionFinderAndRouter(Component):
         self._user_supplied_pits = pits
         self._reroute_flow = reroute_flow
 
-        if routing != "D8":
-            assert routing == "D4"
-        self._routing = routing
+        routing = require_one_of(routing, allowed={"D4", "D8"}, name="routing")
+        if isinstance(grid, RasterModelGrid):
+            self._routing_method = RasterRoutingMethod(routing)
+        else:
+            self._routing_method = RoutingMethod.STEEPEST
 
-        if isinstance(grid, RasterModelGrid) and (routing == "D8"):
+        if isinstance(grid, RasterModelGrid) and (self._routing_method == "D8"):
             self._D8 = True
             self._num_nbrs = 8
             self._diag_link_length = np.sqrt(grid.dx**2 + grid.dy**2)
@@ -285,6 +291,11 @@ class DepressionFinderAndRouter(Component):
         self._lake_map = np.empty(self._grid.number_of_nodes, dtype=int)
         self._lake_map.fill(self._grid.BAD_INDEX)
 
+    @property
+    def routing_method(self) -> RoutingMethod | RasterRoutingMethod:
+        """The routing method."""
+        return self._routing_method
+
     def updated_boundary_conditions(self):
         """Call this if boundary conditions on the grid are updated after the
         component is instantiated."""
@@ -310,7 +321,7 @@ class DepressionFinderAndRouter(Component):
             self._link_lengths[1] = dy
             self._link_lengths[3] = dy
             self._link_lengths[4:].fill(np.sqrt(dx * dx + dy * dy))
-        elif isinstance(self._grid, RasterModelGrid) and (self._routing == "D4"):
+        elif isinstance(self._grid, RasterModelGrid) and (self._routing_method == "D4"):
             self._link_lengths = np.empty(4, dtype=float)
             self._link_lengths[0] = dx
             self._link_lengths[2] = dx
