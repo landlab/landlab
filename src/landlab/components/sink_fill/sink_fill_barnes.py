@@ -9,7 +9,7 @@ Fill sinks in a landscape to the brim, following the Barnes et al.
 import numpy as np
 
 from landlab.components import LakeMapperBarnes
-from landlab.utils.return_array import return_array_at_node
+from landlab.core.component_utils import resolve_field
 
 
 class SinkFillerBarnes(LakeMapperBarnes):
@@ -72,7 +72,7 @@ class SinkFillerBarnes(LakeMapperBarnes):
         "topographic__elevation": {
             "dtype": float,
             "intent": "inout",
-            "optional": False,
+            "optional": True,
             "units": "m",
             "mapping": "node",
             "doc": "Land surface topographic elevation",
@@ -93,8 +93,8 @@ class SinkFillerBarnes(LakeMapperBarnes):
         ----------
         grid : ModelGrid
             A grid.
-        surface : str or ndarray of length node
-            The surface to fill.
+        surface : str or ndarray
+            The surface to fill. An array must contain one value per node.
         method : {'Steepest', 'D8'}
             Whether or not to recognise diagonals as valid flow paths, if a raster.
             Otherwise, no effect.
@@ -111,19 +111,9 @@ class SinkFillerBarnes(LakeMapperBarnes):
             occurred.
 
         """
-        if "flow__receiver_node" in grid.at_node and grid.at_node[
-            "flow__receiver_node"
-        ].size != grid.size("node"):
-            raise NotImplementedError(
-                "A route-to-multiple flow director has been "
-                "run on this grid. The landlab development team has not "
-                "verified that SinkFillerBarnes is compatible with "
-                "route-to-multiple methods. Please open a GitHub Issue "
-                "to start this process."
-            )
+        if not isinstance(surface, str):
+            surface = np.reshape(surface, (-1,), copy=False)
 
-        # Most of the functionality of this component is directly inherited
-        # from SinkFillerBarnes, so
         super().__init__(
             grid,
             surface=surface,
@@ -135,14 +125,10 @@ class SinkFillerBarnes(LakeMapperBarnes):
             ignore_overfill=ignore_overfill,
             track_lakes=True,
         )
-        # note we will always track the fills, since we're only doing this
-        # once... Likewise, no need for flow routing; this is not going to
-        # get used dynamically.
-        self._supplied_surface = return_array_at_node(grid, surface).copy()
+        self._supplied_surface = surface
+
         # create the only new output field:
-        self._sed_fill_depth = self._grid.add_zeros(
-            "sediment_fill__depth", at="node", clobber=True
-        )
+        self.grid.add_zeros("sediment_fill__depth", at="node", clobber=True)
 
     def run_one_step(self):
         """Fills the surface to remove all pits.
@@ -156,19 +142,17 @@ class SinkFillerBarnes(LakeMapperBarnes):
         >>> for edge in ("left", "top", "bottom"):
         ...     mg.status_at_node[mg.nodes_at_edge(edge)] = mg.BC_NODE_IS_CLOSED
         ...
-        >>> mg.at_node["topographic__elevation"] = [
-        ...     [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-        ...     [0.0, 2.1, 1.1, 0.6, 1.6, 0.0],
-        ...     [0.0, 2.0, 1.0, 0.5, 1.5, 0.0],
-        ...     [0.0, 2.2, 1.2, 0.7, 1.7, 0.0],
-        ...     [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-        ... ]
-        >>> z = mg.at_node["topographic__elevation"]
+        >>> z = np.asarray(
+        ...     [
+        ...         [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        ...         [0.0, 2.1, 1.1, 0.6, 1.6, 0.0],
+        ...         [0.0, 2.0, 1.0, 0.5, 1.5, 0.0],
+        ...         [0.0, 2.2, 1.2, 0.7, 1.7, 0.0],
+        ...         [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        ...     ]
+        ... ).reshape(-1)
         >>> z_init = z.copy()
-        >>> sfb = SinkFillerBarnes(mg, method="Steepest")  # , surface=z
-
-        TODO: once return_array_at_node is fixed, this example should also
-        take surface... GIVE IT surface=z  !!
+        >>> sfb = SinkFillerBarnes(mg, method="Steepest", surface=z)
 
         >>> sfb.run_one_step()
         >>> z_out = [
@@ -194,6 +178,7 @@ class SinkFillerBarnes(LakeMapperBarnes):
         >>> sfb.was_there_overfill  # everything fine with slope adding
         False
 
+        >>> mg.at_node["topographic__elevation"] = z
         >>> fr = FlowAccumulator(mg, flow_director="D4")  # routing now works
         >>> fr.run_one_step()
         >>> np.all(mg.at_node["flow__sink_flag"][mg.core_nodes] == 0)
@@ -262,20 +247,15 @@ class SinkFillerBarnes(LakeMapperBarnes):
         FlowAccumulator *does* think they are, because these nodes are where
         flow terminates.)
         """
-        if "flow__receiver_node" in self._grid.at_node and self._grid.at_node[
-            "flow__receiver_node"
-        ].size != self._grid.size("node"):
-            raise NotImplementedError(
-                "A route-to-multiple flow director has been "
-                "run on this grid. The landlab development team has "
-                "not verified that SinkFillerBarnes is compatible with "
-                "route-to-multiple methods. Please open a GitHub Issue "
-                "to start this process."
-            )
+        before = np.copy(
+            resolve_field(self._supplied_surface, grid=self.grid, at="node")
+        )
 
         super().run_one_step()
 
-        self._sed_fill_depth[:] = self._surface - self._supplied_surface
+        after = resolve_field(self._supplied_surface, grid=self.grid, at="node")
+
+        self.grid.at_node["sediment_fill__depth"][:] = after - before
 
     @property
     def fill_dict(self):
@@ -316,7 +296,7 @@ class SinkFillerBarnes(LakeMapperBarnes):
     @property
     def fill_depths(self):
         """Return the change in surface elevation at each node this step."""
-        return self._sed_fill_depth
+        return self.grid.at_node["sediment_fill__depth"]
 
     @property
     def fill_areas(self):
@@ -334,8 +314,10 @@ class SinkFillerBarnes(LakeMapperBarnes):
         The order is the same as that of the keys in fill_dict, and of
         fill_outlets.
         """
+        fill_depth = self.grid.at_node["sediment_fill__depth"]
+
         fill_vols = np.empty(self.number_of_fills, dtype=float)
-        col_vols = self._grid.cell_area_at_node * self._sed_fill_depth
+        col_vols = self.grid.cell_area_at_node * fill_depth
         for i, fillnodes in enumerate(self.fill_dict.values()):
             fill_vols[i] = col_vols[fillnodes].sum()
         return fill_vols
