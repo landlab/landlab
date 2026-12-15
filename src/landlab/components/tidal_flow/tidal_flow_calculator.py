@@ -277,7 +277,7 @@ class TidalFlowCalculator(Component):
         >>> z[6:9] = [1.0, 2.0, -2.0]
         >>> tfc = TidalFlowCalculator(grid, tidal_range=3.1, min_water_depth=0.02)
         >>> tfc._calc_effective_water_depth()
-        >>> tfc._water_depth[6:9]
+        >>> grid.at_node["mean_water__depth"][6:9]
         array([0.275, 0.02 , 2.   ])
         """
         z = self.grid.at_node["topographic__elevation"]

@@ -95,13 +95,13 @@ class NetworkSedimentTransporter(Component):
     >>> nodes_at_link = ((0, 1), (1, 2), (2, 3))
     >>> nmg = NetworkModelGrid((y_of_node, x_of_node), nodes_at_link)
 
-    Add required channel and topographic variables to the
+    Add required channel and topographic variables, all in meters, to the
     :class:`~.network.NetworkModelGrid`.
 
-    >>> _ = nmg.add_field("bedrock__elevation", [3.0, 2.0, 1.0, 0.0], at="node")  # m
-    >>> _ = nmg.add_field("reach_length", [100.0, 100.0, 100.0], at="link")  # m
-    >>> _ = nmg.add_field("channel_width", (15 * np.ones(nmg.size("link"))), at="link")
-    >>> _ = nmg.add_field("flow_depth", (2 * np.ones(nmg.size("link"))), at="link")  # m
+    >>> nmg.at_node["bedrock__elevation"] = [3.0, 2.0, 1.0, 0.0]
+    >>> _ = nmg.add_full("reach_length", 100.0, at="link")
+    >>> _ = nmg.add_full("channel_width", 15.0, at="link")
+    >>> _ = nmg.add_full("flow_depth", 0.7, at="link")
 
     Add ``"topographic__elevation"`` to the grid because the
     :class:`~.FlowDirectorSteepest` will look to it to
@@ -174,10 +174,10 @@ class NetworkSedimentTransporter(Component):
     ...     nst.run_one_step(dt)
     ...
 
-    We can the link location of the parcel at each timestep
+    The link ID at each time shows the parcel moving downstream.
 
     >>> one_parcel.dataset.element_id.values
-    array([[0., 0., 0., 0., 0., 1., 1., 1., 1., 1., 2.]])
+    array([[0., 0., 0., 0., 1., 1., 1., 1., 2., 2., 2.]])
 
     References
     ----------

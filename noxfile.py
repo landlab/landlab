@@ -71,7 +71,15 @@ def test(session: nox.Session) -> None:
     install(session)
 
     session.run(
-        "coverage", "run", "--source=landlab,tests", "--branch", "--module", "pytest"
+        "coverage",
+        "run",
+        "--source=landlab,tests",
+        "--branch",
+        "--module",
+        "pytest",
+        "--pyargs",
+        "landlab",
+        "./tests",
     )
     session.run("coverage", "report", "--ignore-errors", "--show-missing")
     session.run("coverage", "xml", "-o", "coverage.xml")

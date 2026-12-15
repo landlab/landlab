@@ -117,14 +117,15 @@ def dump(grid, stream=None, include="*", exclude=None, z_coord=0.0, at="node"):
     keyword.
 
     >>> lines = vtk.dump(grid, at="corner").splitlines()
-    >>> print(os.linesep.join(lines[5:12]))
+    >>> print(lines[5])
     POINTS 6 double
-    1.0 0.288675 0.0
-    0.5 0.57735 0.0
-    1.5 0.57735 0.0
-    0.5 1.154701 0.0
-    1.5 1.154701 0.0
-    1.0 1.443376 0.0
+    >>> np.loadtxt(lines[6:12])
+    array([[1.      , 0.288675, 0.      ],
+           [0.5     , 0.57735 , 0.      ],
+           [1.5     , 0.57735 , 0.      ],
+           [0.5     , 1.154701, 0.      ],
+           [1.5     , 1.154701, 0.      ],
+           [1.      , 1.443376, 0.      ]])
     """
     content = _format_as_vtk(
         grid, include=include, exclude=exclude, z_coord=z_coord, at=at

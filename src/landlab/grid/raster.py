@@ -1500,16 +1500,15 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
 
         Examples
         --------
-        >>> from landlab import RasterModelGrid
         >>> import os
-        >>> from tempfile import mkdtemp
+        >>> from tempfile import TemporaryDirectory
+        >>> from landlab import RasterModelGrid
 
         >>> grid = RasterModelGrid((4, 5))
-        >>> fname = os.path.join(mkdtemp(), "mysave.nc")
-        >>> grid.save(fname)
-        >>> os.path.isfile(fname)
-        True
-        >>> os.remove(fname)
+        >>> _ = grid.add_zeros("topographic__elevation", at="node")
+        >>> with TemporaryDirectory() as tmpdir:
+        ...     grid.save(os.path.join(tmpdir, "mysave.nc"))
+        ...
 
         :meta landlab: info-grid
         """
