@@ -42,7 +42,7 @@ dependencies = [
   "bmipy",
   "matplotlib",
   "netcdf4",
-  "numpy >=1.20",
+  "numpy >=2.1.0",
   "py-richdem",
   "pyyaml",
   "pyshp != 2.3.0",

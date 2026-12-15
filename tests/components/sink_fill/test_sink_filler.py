@@ -64,6 +64,38 @@ def test_check_fields(sink_grid1):
         sink_grid1.at_node["drainage_area"]
 
 
+def test_barnes_default_surface_requires_elevation_field():
+    grid = RasterModelGrid((3, 3))
+
+    with pytest.raises(FieldError, match="topographic__elevation"):
+        SinkFillerBarnes(grid)
+
+
+@pytest.mark.parametrize("surface_kind", ("field", "1d-array", "2d-array"))
+def test_barnes_fill_depths_use_pre_run_surface(surface_kind):
+    grid = RasterModelGrid((3, 3))
+    if surface_kind == "field":
+        surface = grid.add_ones("topographic__elevation", at="node")
+        filler = SinkFillerBarnes(grid, fill_flat=True)
+    else:
+        shape = grid.shape if surface_kind == "2d-array" else grid.number_of_nodes
+        surface = np.ones(shape)
+        filler = SinkFillerBarnes(grid, surface=surface, fill_flat=True)
+
+    surface = surface.reshape(-1)
+    surface[0] = 2.0
+    surface[4] = 0.0
+    before = surface.copy()
+
+    filler.run_one_step()
+
+    assert_array_equal(filler.fill_depths, surface - before)
+    assert filler.fill_depths[0] == 0.0
+    assert filler.fill_depths[4] == 1.0
+    if surface_kind != "field":
+        assert "topographic__elevation" not in grid.at_node
+
+
 def test_get_lake_ext_margin(sink_grid1):
     hf = SinkFiller(sink_grid1)
 

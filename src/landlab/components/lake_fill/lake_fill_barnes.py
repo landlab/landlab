@@ -9,8 +9,10 @@ Fill sinks in a landscape to the brim, following the Barnes et al.
 import heapq
 import itertools
 from collections import deque
+from enum import Enum
 
 import numpy as np
+from numpy.typing import NDArray
 from requireit import require_one_of
 
 from landlab import Component
@@ -18,8 +20,9 @@ from landlab import NodeStatus
 from landlab import RasterModelGrid
 from landlab.components.flow_director.routing_method import RasterRoutingMethod
 from landlab.components.flow_director.routing_method import RoutingMethod
+from landlab.core.component_utils import resolve_field
+from landlab.core.component_utils import validate_field
 from landlab.utils import StablePriorityQueue
-from landlab.utils.return_array import return_array_at_node
 
 LARGE_ELEV = 9999999999.0
 
@@ -187,7 +190,7 @@ class LakeMapperBarnes(Component):
         "drainage_area": {
             "dtype": float,
             "intent": "inout",
-            "optional": False,
+            "optional": True,
             "units": "m**2",
             "mapping": "node",
             "doc": "Upstream accumulated surface area contributing to the node's discharge",
@@ -195,7 +198,7 @@ class LakeMapperBarnes(Component):
         "flow__link_to_receiver_node": {
             "dtype": int,
             "intent": "inout",
-            "optional": False,
+            "optional": True,
             "units": "-",
             "mapping": "node",
             "doc": "ID of link downstream of each node, which carries the discharge",
@@ -203,7 +206,7 @@ class LakeMapperBarnes(Component):
         "flow__receiver_node": {
             "dtype": int,
             "intent": "inout",
-            "optional": False,
+            "optional": True,
             "units": "-",
             "mapping": "node",
             "doc": "Node array of receivers (node that receives flow from current node)",
@@ -211,7 +214,7 @@ class LakeMapperBarnes(Component):
         "flow__sink_flag": {
             "dtype": bool,
             "intent": "inout",
-            "optional": False,
+            "optional": True,
             "units": "-",
             "mapping": "node",
             "doc": "Boolean array, True at local lows",
@@ -219,7 +222,7 @@ class LakeMapperBarnes(Component):
         "flow__upstream_node_order": {
             "dtype": int,
             "intent": "inout",
-            "optional": False,
+            "optional": True,
             "units": "-",
             "mapping": "node",
             "doc": "Node array containing downstream-to-upstream ordered list of node IDs",
@@ -227,7 +230,7 @@ class LakeMapperBarnes(Component):
         "surface_water__discharge": {
             "dtype": float,
             "intent": "inout",
-            "optional": False,
+            "optional": True,
             "units": "m**3/s",
             "mapping": "node",
             "doc": "Volumetric discharge of surface water",
@@ -235,7 +238,7 @@ class LakeMapperBarnes(Component):
         "topographic__elevation": {
             "dtype": float,
             "intent": "inout",
-            "optional": False,
+            "optional": True,
             "units": "m",
             "mapping": "node",
             "doc": "Land surface topographic elevation",
@@ -397,16 +400,26 @@ class LakeMapperBarnes(Component):
         # arrays as always True. But, just in case...
         assert self._closed[-1]
 
+        if not isinstance(surface, str):
+            surface = np.asarray(surface)
+            if surface.ndim > 1:
+                surface = surface.reshape(-1)
+        if not isinstance(fill_surface, str):
+            fill_surface = np.reshape(fill_surface, shape=(-1,), copy=False)
+
+        self._surface = validate_field(surface, grid=grid, at="node")
+        self._fill_surface = validate_field(fill_surface, grid=grid, at="node")
+
         # check if we are modifying in place or not. This gets used to check
         # it makes sense to calculate various properties.
-        self._inplace = surface is fill_surface
-        # then
-        self._surface = return_array_at_node(grid, surface)
-        self._fill_surface = return_array_at_node(grid, fill_surface)
-
-        # NOTE: buggy functionality of return_array_at_node here means
-        # component can't yet handle arrays as opposed to fields...
-        # This will be resolved by a modification to return_array_at_node
+        overlap = _classify_array_overlap(
+            resolve_field(surface, grid=grid, at="node"),
+            resolve_field(fill_surface, grid=grid, at="node"),
+        )
+        if overlap == _ArrayOverlap.PARTIAL:
+            raise ValueError(
+                "surface and fill_surface arrays must not partially overlap"
+            )
 
         # now, work out what constitutes a "surface" under various input opts:
         self._dontredirect = not redirect_flow_steepest_descent
@@ -415,13 +428,12 @@ class LakeMapperBarnes(Component):
             # this routine only permitted if we store the lake info, so
             if not track_lakes:
                 raise ValueError("You must track_lakes to redirect the flow!")
-            # Check we have the necessary fields already existing.
-            # These will raise FieldErrors if they don't.
-            # This will cause a bunch of our tests to break, so users will
-            # never see this.
-            self._receivers = self._grid.at_node["flow__receiver_node"]
-            self._receiverlinks = self._grid.at_node["flow__link_to_receiver_node"]
-            self._steepestslopes = self._grid.at_node["topographic__steepest_slope"]
+
+            grid.at_node["flow__receiver_node"]
+            grid.at_node["flow__link_to_receiver_node"]
+            grid.at_node["flow__sink_flag"]
+            grid.at_node["topographic__steepest_slope"]
+
             # if raster, do the neighbors & diagonals separate when rerouting
             # so we'll need to pull these separately:
             if method == "D8":  # Raster test unnecessary given tests above
@@ -448,7 +460,7 @@ class LakeMapperBarnes(Component):
                     + "want to reaccumulate_flow!"
                 )
             self._reaccumulate = True
-            self._fa = FlowAccumulator(self._grid, flow_director=method)
+            self._fa = FlowAccumulator(self.grid, surface=surface, flow_director=method)
         else:
             self._reaccumulate = False
 
@@ -993,51 +1005,6 @@ class LakeMapperBarnes(Component):
                     openq.add_task(n, priority=fill_surface[n])
         return lakemappings
 
-    def _track_original_surface(self):
-        """This helper method ensures that if flow is to be redircted, the
-        _redirect_flowdirs() method can still get access to this information
-        when it needs it. The idea here is that the operation is essentially
-        free when surface and fill_surface were different to start with, which
-        should make us faster.
-
-        Examples
-        --------
-
-        >>> from landlab import RasterModelGrid
-        >>> from landlab.components import LakeMapperBarnes, FlowAccumulator
-        >>> mg = RasterModelGrid((5, 6), xy_spacing=2.0)
-        >>> z = mg.add_zeros("topographic__elevation", at="node", dtype=float)
-        >>> z_new = mg.add_zeros("topographic__fill", at="node", dtype=float)
-        >>> fa = FlowAccumulator(mg)
-        >>> lmb = LakeMapperBarnes(
-        ...     mg,
-        ...     method="D8",
-        ...     surface="topographic__elevation",
-        ...     fill_surface="topographic__fill",
-        ...     redirect_flow_steepest_descent=False,
-        ...     track_lakes=False,
-        ... )
-        >>> orig_surf = lmb._track_original_surface()
-        >>> z is orig_surf
-        True
-        >>> lmb = LakeMapperBarnes(
-        ...     mg,
-        ...     method="D8",
-        ...     surface="topographic__elevation",
-        ...     fill_surface="topographic__elevation",
-        ...     redirect_flow_steepest_descent=False,
-        ...     track_lakes=False,
-        ... )
-        >>> orig_surf = lmb._track_original_surface()
-        >>> z is orig_surf
-        False
-        """
-        if self._inplace:
-            orig_surf = self._surface.copy()
-        else:
-            orig_surf = self._surface
-        return orig_surf
-
     def _redirect_flowdirs(self, surface, lake_dict, openq):
         """For nodes within lakes that have already been defined, modifies
         existing FlowDirector fields to account for the lake filling, viz.
@@ -1107,7 +1074,6 @@ class LakeMapperBarnes(Component):
         >>> rec_links_init = mg.at_node["flow__link_to_receiver_node"].copy()
         >>> steepest_init = mg.at_node["topographic__steepest_slope"].copy()
         >>> drainage_area = mg.at_node["drainage_area"].copy()
-        >>> orig_surf = lmb._track_original_surface()
 
         Note flow doesn't make it to the outlets:
 
@@ -1117,6 +1083,7 @@ class LakeMapperBarnes(Component):
 
         Now, run the method:
 
+        >>> orig_surf = z.copy()
         >>> lmb._redirect_flowdirs(orig_surf, lake_dict, openq)
 
         Now the flow directions all ignore the pits:
@@ -1168,6 +1135,12 @@ class LakeMapperBarnes(Component):
         ... )
         True
         """
+        receivers = self.grid.at_node["flow__receiver_node"]
+        receiver_links = self.grid.at_node["flow__link_to_receiver_node"]
+        steepest_slopes = self.grid.at_node["topographic__steepest_slope"]
+
+        fill_surface = resolve_field(self._fill_surface, grid=self.grid, at="node")
+
         closedq = self._grid.ones(at="node", dtype=int)
         # Using a slightly different approach. We recognise three types: lake
         # (0), lake margin (1), and closed (2). This lets us work the
@@ -1217,9 +1190,9 @@ class LakeMapperBarnes(Component):
                             min_neighbor_byTrue
                         ]
                         out_elev = min_val
-                self._receivers[outlet] = min_neighbor
-                self._receiverlinks[outlet] = min_link
-                self._steepestslopes[outlet] = (
+                receivers[outlet] = min_neighbor
+                receiver_links[outlet] = min_link
+                steepest_slopes[outlet] = (
                     surface[outlet] - surface[min_neighbor]
                 ) / self._neighbor_lengths[min_link]
 
@@ -1243,9 +1216,9 @@ class LakeMapperBarnes(Component):
                                 continue
                             else:
                                 if closedq[n] == 0:
-                                    self._receivers[n] = c
-                                    self._receiverlinks[n] = l
-                                    self._steepestslopes[n] = 0.0
+                                    receivers[n] = c
+                                    receiver_links[n] = l
+                                    steepest_slopes[n] = 0.0
                                     closedq[n] = 2  # close it
                                     openq.add_task(n, priority=surface[n])
                                 else:  # it's liminal (1); grads likely wrong
@@ -1279,27 +1252,25 @@ class LakeMapperBarnes(Component):
                     if len(neighbors_to_check) == 0:
                         continue
                     else:
-                        min_neighbor_now = np.amin(
-                            self._fill_surface[neighbors_to_check]
-                        )
+                        min_neighbor_now = np.amin(fill_surface[neighbors_to_check])
                         if min_neighbor_now < min_elev:
                             min_elev = min_neighbor_now
                             links_available = link_set[liminal][neighbors_valid]
                             min_link_of_valid = np.argmin(
-                                self._fill_surface[neighbors_to_check]
+                                fill_surface[neighbors_to_check]
                             )
                             min_receiver = neighbors_to_check[min_link_of_valid]
                             min_link = links_available[min_link_of_valid]
                             max_grad = (
-                                self._fill_surface[liminal] - min_elev
+                                fill_surface[liminal] - min_elev
                             ) / self._neighbor_lengths[min_link]
                         else:
                             pass
                 assert min_link != -1, neighbors_valid
                 # ^link successfully found
-                self._receivers[liminal] = min_receiver
-                self._receiverlinks[liminal] = min_link
-                self._steepestslopes[liminal] = max_grad
+                receivers[liminal] = min_receiver
+                receiver_links[liminal] = min_link
+                steepest_slopes[liminal] = max_grad
 
             # by the time we get here, we've removed all the pits! So...
             self._grid.at_node["flow__sink_flag"][lakenodes] = 0
@@ -1789,28 +1760,37 @@ class LakeMapperBarnes(Component):
                 "route-to-multiple methods. Please open a GitHub Issue "
                 "to start this process."
             )
+        surface = resolve_field(self._surface, grid=self.grid, at="node")
+        fill_surface = resolve_field(self._fill_surface, grid=self.grid, at="node")
+
+        overlap = _classify_array_overlap(surface, fill_surface)
+        if overlap == _ArrayOverlap.PARTIAL:
+            raise ValueError(
+                "surface and fill_surface arrays must not partially overlap"
+            )
+
         # do the prep:
         # create the StasblePriorityQueue locaslly to permit garbage collection
         _open = StablePriorityQueue()
         # increment the run counter
         self._runcount = next(self._runcounter)
         # First get _fill_surface in order.
-        self._fill_surface[:] = self._surface  # surfaces begin identical
+        fill_surface[:] = surface  # surfaces begin identical
         # note this is nice & efficient if _fill_surface is _surface
         # if we're doing a redirect, we're going to need to preserve this
         # initial topo, so let's do that:
         if not self._dontredirect:
-            orig_topo = self._track_original_surface()
+            orig_topo = surface if overlap == _ArrayOverlap.NONE else surface.copy()
         # now, return _closed to its initial cond, w only the BC_NODE_IS_CLOSED
         # and grid draining nodes pre-closed:
         closedq = self._closed.copy()
         if self._track_lakes:
             for edgenode in self._edges:
-                _open.add_task(edgenode, priority=self._surface[edgenode])
+                _open.add_task(edgenode, priority=surface[edgenode])
             closedq[self._edges] = True
             if self._fill_flat:
                 self._lakemappings = self._fill_to_flat_with_tracking(
-                    self._fill_surface,
+                    fill_surface,
                     self._allneighbors,
                     self._pit,
                     _open,
@@ -1818,7 +1798,7 @@ class LakeMapperBarnes(Component):
                 )
             else:
                 self._lakemappings = self._fill_to_slant_with_optional_tracking(
-                    self._fill_surface,
+                    fill_surface,
                     self._allneighbors,
                     self._pit,
                     _open,
@@ -1835,12 +1815,12 @@ class LakeMapperBarnes(Component):
             # note we've already checked _dontredirect is True in setup,
             # so we don't need to worry about these cases.
             for edgenode in self._edges:
-                _open.add_task(edgenode, priority=self._surface[edgenode])
+                _open.add_task(edgenode, priority=surface[edgenode])
             closedq[self._edges] = True
             while True:
                 try:
                     self._fill_one_node(
-                        self._fill_surface,
+                        fill_surface,
                         self._allneighbors,
                         self._pit,
                         _open,
@@ -2250,12 +2230,17 @@ class LakeMapperBarnes(Component):
         >>> np.allclose(lmb.lake_depths.reshape(mg.shape), lake_depths)
         True
         """
-        if self._inplace:
+        surface = resolve_field(self._surface, grid=self.grid, at="node")
+        fill_surface = resolve_field(self._fill_surface, grid=self.grid, at="node")
+
+        overlap = _classify_array_overlap(surface, fill_surface)
+        if overlap != overlap.NONE:
             raise ValueError(
-                "surface and fill_surface must be different fields or "
-                + "arrays to enable the property lake_depths!"
+                "surface and fill_surface must be different fields or"
+                " arrays to enable the property lake_depths."
             )
-        return self._fill_surface - self._surface
+
+        return fill_surface - surface
 
     @property
     def lake_areas(self):
@@ -2482,3 +2467,24 @@ class LakeMapperBarnes(Component):
                 + "inclined surface!"
             )
         return self._overfill_flag
+
+
+class _ArrayOverlap(Enum):
+    EXACT = 0
+    PARTIAL = 1
+    NONE = 2
+
+
+def _classify_array_overlap(a: NDArray, b: NDArray) -> _ArrayOverlap:
+    if (
+        a.ctypes.data == b.ctypes.data
+        and a.strides == b.strides
+        and a.shape == b.shape
+        and a.dtype == b.dtype
+    ):
+        return _ArrayOverlap.EXACT
+
+    if np.shares_memory(a, b):
+        return _ArrayOverlap.PARTIAL
+
+    return _ArrayOverlap.NONE
