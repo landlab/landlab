@@ -1220,55 +1220,6 @@ class DepressionFinderAndRouter(Component):
         self._grid.at_node["surface_water__discharge"][:] = q
         self._grid.at_node["flow__upstream_node_order"][:] = s
 
-    def _handle_outlet_node(self, outlet_node, nodes_in_lake):
-        """Ensure the outlet node drains to the grid edge.
-
-        Makes sure the outlet node is drains to the grid edge, not back
-        into the depression.
-        This exists because if the slope into the lake is steeper than the
-        slope out from the (rim lowest) outlet node, the lake won't drain.
-
-        Parameters
-        ----------
-        outlet_node : int
-            The outlet node.
-        nodes_in_lake : array_like of int
-            The nodes that are contained within the lake.
-        """
-        elevation = self.grid.at_node["topographic__elevation"]
-        receivers = self.grid.at_node["flow__receiver_node"]
-
-        if self._grid.status_at_node[outlet_node] == 0:  # it's not a BC
-            if self._D8:
-                outlet_neighbors = np.hstack(
-                    (
-                        self._grid.active_adjacent_nodes_at_node[outlet_node],
-                        self._grid.diagonal_adjacent_nodes_at_node[outlet_node],
-                    )
-                )
-            else:
-                outlet_neighbors = self._grid.active_adjacent_nodes_at_node[
-                    outlet_node
-                ].copy()
-            inlake = np.isin(outlet_neighbors.flat, nodes_in_lake)
-            assert inlake.size > 0
-            outlet_neighbors[inlake] = -1
-            unique_outs, unique_indxs = np.unique(outlet_neighbors, return_index=True)
-            out_draining = unique_outs[1:]
-            if isinstance(self._grid, RasterModelGrid):
-                link_l = self._link_lengths
-            else:  # Voronoi
-                link_l = self._link_lengths[self._grid.links_at_node[outlet_node, :]]
-            eff_slopes = (elevation[outlet_node] - elevation[out_draining]) / link_l[
-                unique_indxs[1:]
-            ]
-            lowest = np.argmax(eff_slopes)
-            lowest_node = out_draining[lowest]
-            # route the flow
-            receivers[outlet_node] = lowest_node
-        else:
-            receivers[outlet_node] = outlet_node
-
     def display_depression_map(self):
         """Print a simple character-based map of depressions/lakes."""
         depression_outlet_map = self.grid.at_node["depression__outlet_node"]
