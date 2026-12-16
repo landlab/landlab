@@ -302,4 +302,3 @@ class SoilDepthEvolver(Component):
     def current_time(self) -> float:
         """Elapsed model time in years."""
         return self._current_time
-
