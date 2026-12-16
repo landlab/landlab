@@ -11,9 +11,11 @@ KRB Feb 2017
 """
 
 import numpy as np
+from requireit import require_array
 
+from landlab.core.component_utils import resolve_field
+from landlab.core.component_utils import validate_field
 from landlab.core.utils import as_id_array
-from landlab.utils.return_array import return_array_at_node
 
 
 def flow_directions_dinf(grid, elevs="topographic__elevation", baselevel_nodes=None):
@@ -164,7 +166,11 @@ def flow_directions_dinf(grid, elevs="topographic__elevation", baselevel_nodes=N
             "Dinfinity is currently implemented for Raster grids only"
         ) from exc
     # get elevs
-    elevs = np.copy(return_array_at_node(grid, elevs))
+    if not isinstance(elevs, str):
+        elevs = np.reshape(elevs, -1).squeeze()
+    validate_field(elevs, grid=grid, at="node")
+    elevs = np.copy(resolve_field(elevs, grid=grid, at="node"))
+    require_array(elevs, shape=(grid.number_of_nodes,), name="elevs")
 
     # find where there are closed nodes.
     closed_nodes = grid.status_at_node == grid.BC_NODE_IS_CLOSED

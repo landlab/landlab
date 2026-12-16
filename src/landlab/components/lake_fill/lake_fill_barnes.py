@@ -410,8 +410,6 @@ class LakeMapperBarnes(Component):
         self._surface = validate_field(surface, grid=grid, at="node")
         self._fill_surface = validate_field(fill_surface, grid=grid, at="node")
 
-        # check if we are modifying in place or not. This gets used to check
-        # it makes sense to calculate various properties.
         overlap = _classify_array_overlap(
             resolve_field(surface, grid=grid, at="node"),
             resolve_field(fill_surface, grid=grid, at="node"),
