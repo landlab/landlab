@@ -78,12 +78,12 @@ class SoilDepthEvolver(Component):
     ...     grid,
     ...     diffuser=diffuser,
     ... )
-    >>> result = component.run_one_step(1.0)
+    >>> component.run_one_step(1.0)
     >>> component.current_time
     1.0
-    >>> result["soil_depth"].shape
+    >>> component.soil_depth_change.shape
     (25,)
-    >>> bool((result["soil_depth"] >= 0.0).all())
+    >>> bool((grid.at_node["soil__depth"] >= 0.0).all())
     True
     """
 
@@ -130,10 +130,9 @@ class SoilDepthEvolver(Component):
         geomorphic regions, masks, or model boundary conditions. These should
         be configured by the caller before initialization.
 
-        Timestep diagnostics are returned by :meth:`run_one_step` rather than
-        stored as additional Landlab fields. This includes soil depth,
-        elevation change, soil-depth change, soil produced, and soil-production
-        rate.
+        Timestep diagnostics are available as read-only properties and are
+        initialized to zero. Current soil depth is available in the grid's
+        ``soil__depth`` field.
 
         Parameters
         ----------
@@ -182,21 +181,18 @@ class SoilDepthEvolver(Component):
         # Diffuser is created in the driver and passed in.
         self._diffuser = diffuser
         self._current_time = 0.0
+        self._elevation_change = np.zeros(grid.number_of_nodes)
+        self._soil_depth_change = np.zeros(grid.number_of_nodes)
+        self._soil_produced = np.zeros(grid.number_of_nodes)
+        self._production_rate = np.zeros(grid.number_of_nodes)
 
-    def run_one_step(self, dt: float) -> dict:
+    def run_one_step(self, dt: float) -> None:
         """Advance soil production and transport by one timestep.
 
         Parameters
         ----------
         dt : float
             Model timestep in years. Must be positive and finite.
-
-        Returns
-        -------
-        dict
-            Timestep diagnostics containing ``soil_depth``,
-            ``elevation_change``, ``soil_depth_change``,
-            ``soil_produced``, and ``production_rate``.
         """
 
         if not np.isfinite(dt) or dt <= 0.0:
@@ -231,21 +227,16 @@ class SoilDepthEvolver(Component):
             soil_produced=soil_produced,
         )
 
-        soil_depth_change = soil_depth - soil_depth_before
-
+        self._elevation_change = elevation_change
+        self._soil_depth_change = soil_depth - soil_depth_before
+        self._soil_produced = soil_produced
+        self._production_rate = production_rate
         self._current_time += dt
-
-        return {
-            "soil_depth": soil_depth.copy(),
-            "elevation_change": elevation_change,
-            "soil_depth_change": soil_depth_change,
-            "soil_produced": soil_produced,
-            "production_rate": production_rate,
-        }
 
     def _update_soil_depth(
         self,
         *,
+        soil_depth: np.ndarray,
         soil_depth_before: np.ndarray,
         elevation_change: np.ndarray,
         soil_produced: np.ndarray,
@@ -255,6 +246,8 @@ class SoilDepthEvolver(Component):
 
         Parameters
         ----------
+        soil_depth : ndarray
+            Grid soil-thickness field to update in place.
         soil_depth_before : ndarray
             Soil thickness at the beginning of the timestep.
         elevation_change : ndarray
@@ -275,9 +268,38 @@ class SoilDepthEvolver(Component):
             out=updated_depth,
         )
 
-        self._soil_depth[:] = updated_depth
+        soil_depth[:] = updated_depth
+
+    @property
+    def elevation_change(self) -> np.ndarray:
+        """Surface-elevation change from transport in the last step."""
+        values = self._elevation_change.view()
+        values.flags.writeable = False
+        return values
+
+    @property
+    def soil_depth_change(self) -> np.ndarray:
+        """Total change in soil thickness in the last step."""
+        values = self._soil_depth_change.view()
+        values.flags.writeable = False
+        return values
+
+    @property
+    def soil_produced(self) -> np.ndarray:
+        """Thickness of soil produced in the last step."""
+        values = self._soil_produced.view()
+        values.flags.writeable = False
+        return values
+
+    @property
+    def production_rate(self) -> np.ndarray:
+        """Soil production rate evaluated at the start of the last step."""
+        values = self._production_rate.view()
+        values.flags.writeable = False
+        return values
 
     @property
     def current_time(self) -> float:
         """Elapsed model time in years."""
         return self._current_time
+
