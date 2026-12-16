@@ -551,7 +551,7 @@ class GravelBedrockEroder(Component):
         >>> np.round(eroder._rock_abrasion_rate[5:7], 10)
         array([4.4e-09, 2.2e-09])
         """
-        self._rock_abrasion_rate = self._abrasion * self._rock_exposure_fraction
+        self._rock_abrasion_rate[:] = self._abrasion * self._rock_exposure_fraction
 
     def calc_bedrock_plucking_rate(self):
         """Update the rate of bedrock erosion by plucking.
@@ -696,7 +696,7 @@ class GravelBedrockEroder(Component):
             self.calc_abrasion_rate()
             self.calc_bedrock_abrasion_rate()
         self.calc_sediment_rate_of_change()
-        self._rock_lowering_rate = self._pluck_rate + self._rock_abrasion_rate
+        self._rock_lowering_rate[:] = self._pluck_rate + self._rock_abrasion_rate
 
     def _update_rock_sed_and_elev(self, dt):
         """Update rock elevation, sediment thickness, and elevation
