@@ -183,7 +183,8 @@ class HeightAboveDrainageCalculator(Component):
         if pits.any():
             warn(
                 "Pits detected in the flow directions supplied. "
-                "Pits will be treated as drainage nodes."
+                "Pits will be treated as drainage nodes.",
+                stacklevel=2,
             )
             is_drainage_node[pits] = 1
 
