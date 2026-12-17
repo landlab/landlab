@@ -293,10 +293,9 @@ class GravelBedrockEroder(Component):
         self._sediment_influx = grid.at_node["bedload_sediment__volume_influx"]
         self._sediment_outflux = grid.at_node["bedload_sediment__volume_outflux"]
         self._dHdt = grid.at_node["sediment__rate_of_change"]
-        self._rock_lowering_rate = grid.at_node["bedrock__lowering_rate"]
         self._abrasion = grid.at_node["bedload_sediment__rate_of_loss_to_abrasion"]
         self._rock_exposure_fraction = grid.at_node["bedrock__exposure_fraction"]
-        self._rock_abrasion_rate = grid.at_node["bedrock__abrasion_rate"]
+        #self._rock_abrasion_rate = grid.at_node["bedrock__abrasion_rate"]
         self._pluck_rate = grid.at_node["bedrock__plucking_rate"]
 
         self._setup_length_of_flow_link()
@@ -548,10 +547,12 @@ class GravelBedrockEroder(Component):
         >>> np.round(eroder._abrasion[5:7], 9)
         array([1.2e-08, 6.0e-09])
         >>> eroder.calc_bedrock_abrasion_rate()
-        >>> np.round(eroder._rock_abrasion_rate[5:7], 10)
+        >>> np.round(grid.at_node["bedrock__abrasion_rate"][5:7], 10)
         array([4.4e-09, 2.2e-09])
         """
-        self._rock_abrasion_rate[:] = self._abrasion * self._rock_exposure_fraction
+        rock_abrasion_rate = self.grid.at_node["bedrock__abrasion_rate"]
+
+        rock_abrasion_rate[:] = self._abrasion * self._rock_exposure_fraction
 
     def calc_bedrock_plucking_rate(self):
         """Update the rate of bedrock erosion by plucking.
@@ -684,6 +685,9 @@ class GravelBedrockEroder(Component):
         >>> np.round(elev[4:7], 4)
         array([0.    , 0.9971, 1.9971])
         """
+        rock_lowering_rate = self.grid.at_node["bedrock__lowering_rate"]
+        rock_abrasion_rate = self.grid.at_node["bedrock__abrasion_rate"]
+
         self._update_slopes()
         self.calc_rock_exposure_fraction()
         self.calc_transport_rate()
@@ -696,14 +700,16 @@ class GravelBedrockEroder(Component):
             self.calc_abrasion_rate()
             self.calc_bedrock_abrasion_rate()
         self.calc_sediment_rate_of_change()
-        self._rock_lowering_rate[:] = self._pluck_rate + self._rock_abrasion_rate
+        rock_lowering_rate[:] = self._pluck_rate + rock_abrasion_rate
 
     def _update_rock_sed_and_elev(self, dt):
         """Update rock elevation, sediment thickness, and elevation
         using current rates of change extrapolated forward by time dt.
         """
+        rock_lowering_rate = self.grid.at_node["bedrock__lowering_rate"]
+
         self._sed += self._dHdt * dt
-        self._bedrock__elevation -= self._rock_lowering_rate * dt
+        self._bedrock__elevation -= rock_lowering_rate * dt
         self._elev[:] = self._bedrock__elevation + self._sed
 
     def _estimate_max_time_step_size(self, upper_limit_dt=1.0e6):
@@ -722,6 +728,8 @@ class GravelBedrockEroder(Component):
         dt : float (default 1.0e6)
             Maximum time step size
         """
+        rock_lowering_rate = self.grid.at_node["bedrock__lowering_rate"]
+
         sed_is_declining = np.logical_and(self._dHdt < 0.0, self._sed > 0.0)
         if np.any(sed_is_declining):
             min_time_to_exhaust_sed = np.amin(
@@ -729,7 +737,7 @@ class GravelBedrockEroder(Component):
             )
         else:
             min_time_to_exhaust_sed = upper_limit_dt
-        dzdt = self._dHdt - self._rock_lowering_rate
+        dzdt = self._dHdt - rock_lowering_rate
         rate_diff = dzdt[self._receiver_node] - dzdt
         height_above_rcvr = self._elev - self._elev[self._receiver_node]
         slope_is_declining = np.logical_and(rate_diff > 0.0, height_above_rcvr > 0.0)
