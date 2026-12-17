@@ -82,7 +82,8 @@ def test_rock_abrasion_rate():
     gbe.run_one_step(1.0)
 
     assert_almost_equal(
-        grid.at_node["bedload_sediment__volume_outflux"][grid.core_nodes], [3.12537638, 1.04179213, 1.04179213]
+        grid.at_node["bedload_sediment__volume_outflux"][grid.core_nodes],
+        [3.12537638, 1.04179213, 1.04179213],
     )
     assert_almost_equal(
         grid.at_node["bedrock__abrasion_rate"][grid.core_nodes],
