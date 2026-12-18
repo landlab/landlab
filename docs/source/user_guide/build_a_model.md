@@ -160,7 +160,7 @@ z = mg.node_y * 0.01  # a flat surface dipping shallowly south
 # add a little noise to the surface:
 z += np.random.rand(100.0) / 10000.0
 # create the field:
-mg.add_field("node", "topographic__elevation", z, units="m")
+mg.add_field("topographic__elevation", z, at="node", units="m")
 ```
 
 Alternatively, we can use the specialized Landlab function

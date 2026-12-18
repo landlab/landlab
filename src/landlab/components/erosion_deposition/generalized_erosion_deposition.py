@@ -189,7 +189,7 @@ class _GeneralizedErosionDeposition(Component):
         >>> from landlab.components import FlowAccumulator
 
         >>> rg = RasterModelGrid((3, 4))
-        >>> z = rg.add_zeros("node", "topographic__elevation")
+        >>> z = rg.add_zeros("topographic__elevation", at="node")
         >>> z[:] = rg.x_of_node + rg.y_of_node
         >>> fa = FlowAccumulator(rg, flow_director="FlowDirectorD8")
         >>> fa.run_one_step()

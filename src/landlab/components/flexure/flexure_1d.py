@@ -11,7 +11,9 @@ Create a grid on which we will run the flexure calculations.
 >>> from landlab import RasterModelGrid
 >>> from landlab.components.flexure import Flexure1D
 >>> grid = RasterModelGrid((3, 4), xy_spacing=(1.0e4, 1.0e4))
->>> lith_press = grid.add_zeros("node", "lithosphere__increment_of_overlying_pressure")
+>>> lith_press = grid.add_zeros(
+...     "lithosphere__increment_of_overlying_pressure", at="node"
+... )
 
 Because `Flexure1D` is a one-dimensional component, it operates
 *independently* on each row of grid nodes. By default, it will
@@ -100,7 +102,7 @@ class Flexure1D(Component):
     >>> from landlab.components.flexure import Flexure1D
     >>> grid = RasterModelGrid((5, 4), xy_spacing=(1.0e4, 1.0e4))
     >>> lith_press = grid.add_zeros(
-    ...     "node", "lithosphere__increment_of_overlying_pressure"
+    ...     "lithosphere__increment_of_overlying_pressure", at="node"
     ... )
     >>> flex = Flexure1D(grid)
     >>> flex.name

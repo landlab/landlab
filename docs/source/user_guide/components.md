@@ -134,7 +134,7 @@ syntax, we can also pass multiple keywords at once to a component using a
 Python dictionary:
 
 ```python
-sp_thresholds = grid.add_ones("node", "sp_thresholds")
+sp_thresholds = grid.add_ones("sp_thresholds", at="node")
 myargs = {"K_sp": 1.0e-5, "rainfall_intensity": 0.5, "threshold_sp": sp_thresholds}
 fsc = FastscapeEroder(grid, **myargs)
 ```
@@ -231,7 +231,7 @@ have different names so that two components can talk to each other. This is actu
 you can just do:
 
 ```pycon
->>> mg.add_field("node", "second_name", mg.at_node["first_name"])
+>>> mg.add_field("second_name", mg.at_node["first_name"], at="node")
 ```
 
 Note that we are making slow progress towards truly standardizing the component library, but

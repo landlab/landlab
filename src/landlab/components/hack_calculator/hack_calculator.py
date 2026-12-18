@@ -105,7 +105,7 @@ class HackCalculator(Component):
     >>> from landlab.components import FlowAccumulator, FastscapeEroder, HackCalculator
     >>> np.random.seed(42)
     >>> mg = RasterModelGrid((50, 100), xy_spacing=100)
-    >>> z = mg.add_zeros("node", "topographic__elevation")
+    >>> z = mg.add_zeros("topographic__elevation", at="node")
     >>> z[mg.core_nodes] += np.random.randn(mg.core_nodes.size)
     >>> fa = FlowAccumulator(mg)
     >>> fs = FastscapeEroder(mg, K_sp=0.001)

@@ -1096,7 +1096,7 @@ class SedDepEroder(Component):
         >>> from landlab import RasterModelGrid
         >>> from landlab.components import FlowAccumulator, SedDepEroder
         >>> mg1 = RasterModelGrid((3, 4))
-        >>> z1 = mg1.add_zeros("node", "topographic__elevation")
+        >>> z1 = mg1.add_zeros("topographic__elevation", at="node")
         >>> fa1 = FlowAccumulator(mg1)
         >>> thresh_shields = np.arange(1, mg1.number_of_nodes + 1, dtype=float)
         >>> thresh_shields /= 100.0
@@ -1116,7 +1116,7 @@ class SedDepEroder(Component):
                [0.06662536, 0.05996282, 0.05451166, 0.04996902]])
 
         >>> mg2 = RasterModelGrid((3, 4))
-        >>> z2 = mg2.add_zeros("node", "topographic__elevation")
+        >>> z2 = mg2.add_zeros("topographic__elevation", at="node")
         >>> fa2 = FlowAccumulator(mg2)
         >>> sde2 = SedDepEroder(
         ...     mg2,

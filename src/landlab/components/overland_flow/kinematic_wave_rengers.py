@@ -74,8 +74,8 @@ class KinematicWaveRengers(Component):
     >>> mg.status_at_node[mg.nodes_at_top_edge] = mg.BC_NODE_IS_CLOSED
     >>> mg.status_at_node[mg.nodes_at_bottom_edge] = mg.BC_NODE_IS_CLOSED
     >>> mg.status_at_node[mg.nodes_at_right_edge] = mg.BC_NODE_IS_CLOSED
-    >>> _ = mg.add_field("node", "topographic__elevation", 0.05 * mg.node_x)
-    >>> _ = mg.add_empty("node", "surface_water__depth")
+    >>> _ = mg.add_field("topographic__elevation", 0.05 * mg.node_x, at="node")
+    >>> _ = mg.add_empty("surface_water__depth", at="node")
     >>> mg.at_node["surface_water__depth"].fill(1.0e-8)
     >>> dt = 60.0  # 1 min intervals
     >>> rain_intensities = (1.0e-5, 1.0e-5, 1.0e-5, 1.0e-5, 1.0e-5)

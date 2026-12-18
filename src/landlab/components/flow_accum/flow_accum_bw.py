@@ -357,7 +357,7 @@ def find_drainage_area_and_discharge_lossy(
     ...     return 0.5 * Qw
     ...
     >>> mg = RasterModelGrid((3, 4))  # some grid big enough to make go
-    >>> _ = mg.add_zeros("node", "surface_water__discharge_loss", dtype=float)
+    >>> _ = mg.add_zeros("surface_water__discharge_loss", at="node", dtype=float)
     >>> a, q = find_drainage_area_and_discharge_lossy(s, r, l, lossfunc, mg)
     >>> a
     array([ 1.,  3.,  1.,  1., 10.,  4.,  3.,  2.,  1.,  1.])

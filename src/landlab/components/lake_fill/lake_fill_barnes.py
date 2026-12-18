@@ -70,7 +70,7 @@ def _fill_one_node_to_flat(fill_surface, all_neighbors, pitq, openq, closedq, du
     >>> zw = z.copy()
     >>> openq = StablePriorityQueue()
     >>> pitq = []
-    >>> closedq = mg.zeros("node", dtype=bool)
+    >>> closedq = mg.zeros(at="node", dtype=bool)
     >>> closedq[mg.status_at_node == mg.BC_NODE_IS_CLOSED] = True
     >>> edges = np.array([11, 17, 23])
     >>> for edgenode in edges:
@@ -516,7 +516,7 @@ class LakeMapperBarnes(Component):
         >>> z_init = z.copy()
         >>> fa = FlowAccumulator(mg)
         >>> lmb = LakeMapperBarnes(mg, method="Steepest")
-        >>> lmb._closed = mg.zeros("node", dtype=bool)
+        >>> lmb._closed = mg.zeros(at="node", dtype=bool)
         >>> lmb._closed[mg.status_at_node == mg.BC_NODE_IS_CLOSED] = True
         >>> edges = np.array([11, 17, 23])
         >>> open = StablePriorityQueue()
@@ -578,7 +578,7 @@ class LakeMapperBarnes(Component):
         >>> z_init = z.copy()
         >>> fa = FlowAccumulator(mg)
         >>> lmb = LakeMapperBarnes(mg, method="Steepest")
-        >>> lmb._closed = mg.zeros("node", dtype=bool)
+        >>> lmb._closed = mg.zeros(at="node", dtype=bool)
         >>> lmb._closed[mg.status_at_node == mg.BC_NODE_IS_CLOSED] = True
         >>> open = StablePriorityQueue()
         >>> edges = np.array([7])
@@ -706,7 +706,7 @@ class LakeMapperBarnes(Component):
         >>> z_init = z.copy()
         >>> fa = FlowAccumulator(mg)
         >>> lmb = LakeMapperBarnes(mg, method="Steepest")
-        >>> lmb._closed = mg.zeros("node", dtype=bool)
+        >>> lmb._closed = mg.zeros(at="node", dtype=bool)
         >>> lmb._closed[mg.status_at_node == mg.BC_NODE_IS_CLOSED] = True
         >>> open = StablePriorityQueue()
         >>> edges = np.array([11, 17, 23])
@@ -817,7 +817,7 @@ class LakeMapperBarnes(Component):
         >>> z_init = z.copy()
         >>> fa = FlowAccumulator(mg)
         >>> lmb = LakeMapperBarnes(mg, method="Steepest")
-        >>> lmb._closed = mg.zeros("node", dtype=bool)
+        >>> lmb._closed = mg.zeros(at="node", dtype=bool)
         >>> lmb._closed[mg.status_at_node == mg.BC_NODE_IS_CLOSED] = True
         >>> open = StablePriorityQueue()
         >>> edges = np.array([11, 17, 23])
@@ -843,7 +843,7 @@ class LakeMapperBarnes(Component):
         >>> z_init = z.copy()
         >>> fa = FlowAccumulator(mg)
         >>> lmb = LakeMapperBarnes(mg, method="Steepest")
-        >>> lmb._closed = mg.zeros("node", dtype=bool)
+        >>> lmb._closed = mg.zeros(at="node", dtype=bool)
         >>> lmb._closed[mg.status_at_node == mg.BC_NODE_IS_CLOSED] = True
         >>> open = StablePriorityQueue()
         >>> edges = np.array([11, 17, 23])
@@ -883,7 +883,7 @@ class LakeMapperBarnes(Component):
         >>> z_init = z.copy()
         >>> fa = FlowAccumulator(mg)
         >>> lmb = LakeMapperBarnes(mg, method="Steepest")
-        >>> lmb._closed = mg.zeros("node", dtype=bool)
+        >>> lmb._closed = mg.zeros(at="node", dtype=bool)
         >>> lmb._closed[mg.status_at_node == mg.BC_NODE_IS_CLOSED] = True
         >>> open = StablePriorityQueue()
         >>> edges = np.array([11, 17, 23])
@@ -911,7 +911,7 @@ class LakeMapperBarnes(Component):
         >>> z_init = z.copy()
         >>> fa = FlowAccumulator(mg)
         >>> lmb = LakeMapperBarnes(mg, method="Steepest")
-        >>> lmb._closed = mg.zeros("node", dtype=bool)
+        >>> lmb._closed = mg.zeros(at="node", dtype=bool)
         >>> lmb._closed[mg.status_at_node == mg.BC_NODE_IS_CLOSED] = True
         >>> open = StablePriorityQueue()
         >>> edges = np.array([7])
