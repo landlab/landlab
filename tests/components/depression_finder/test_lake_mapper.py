@@ -19,6 +19,8 @@ from landlab.components import FlowAccumulator
 from landlab.components.depression_finder.cfuncs import (
     find_lowest_node_on_lake_perimeter_c,
 )
+from landlab.components.depression_finder.floodstatus import FloodStatus
+from landlab.field import FieldError
 
 NUM_GRID_ROWS = 8
 NUM_GRID_COLS = 8
@@ -26,6 +28,122 @@ PERIOD_X = 8.0
 PERIOD_Y = 4.0
 
 XX = RasterModelGrid.BAD_INDEX
+
+
+def test_missing_elevation_field():
+    grid = RasterModelGrid((3, 3))
+    with pytest.raises(FieldError, match="topographic__elevation"):
+        DepressionFinderAndRouter(grid)
+
+
+@pytest.mark.parametrize("corner", ["upper_right", "lower_left"])
+def test_d8_pit_tied_with_fixed_value_diagonal_boundary(corner):
+    grid = RasterModelGrid((3, 3))
+
+    CORNER_NODES = {"upper_right": grid.number_of_nodes - 1, "lower_left": 0}
+    boundary_node = CORNER_NODES[corner]
+
+    elevation = [
+        *[1.0, 1.0, 1.0],
+        *[1.0, 0.0, 1.0],
+        *[1.0, 1.0, 1.0],
+    ]
+    pit_node = 4
+    grid.at_node["topographic__elevation"] = elevation
+    finder = DepressionFinderAndRouter(grid, pits=None, reroute_flow=False)
+
+    finder.map_depressions()
+    assert finder.is_pit[pit_node]
+
+    replacement = np.copy(elevation)
+    replacement[boundary_node] = replacement[pit_node]
+    grid.at_node["topographic__elevation"] = replacement
+    finder.map_depressions()
+
+    assert not finder.is_pit[pit_node]
+
+
+def test_d8_nan_at_diagonal_boundary_does_not_clear_pit():
+    grid = RasterModelGrid((3, 3))
+    elevation = [
+        *[np.nan, 1.0, 1.0],
+        *[1.0, 0.0, 1.0],
+        *[1.0, 1.0, 1.0],
+    ]
+    pit_node = 4
+    grid.at_node["topographic__elevation"] = elevation
+    finder = DepressionFinderAndRouter(grid, pits=None, reroute_flow=False)
+
+    finder._find_pits()
+
+    assert_array_equal(finder.pit_node_ids, [pit_node])
+
+
+def test_lake_outlet_initially_routes_back_into_lake():
+    grid = RasterModelGrid((5, 5))
+    elevation = [
+        *[0.0, 0.0, 0.0, 0.0, 0.0],
+        *[0.0, 2.0, 2.0, 2.0, 0.0],
+        *[0.0, 2.0, -3.0, 2.0, 0.0],
+        *[0.0, 2.0, 2.0, 2.0, 0.0],
+        *[0.0, 0.0, 0.0, 0.0, 0.0],
+    ]
+    pit_node = 12
+    grid.at_node["topographic__elevation"] = elevation
+    accumulator = FlowAccumulator(grid, flow_director="Steepest")
+    accumulator.run_one_step()
+    receivers = grid.at_node["flow__receiver_node"]
+    finder = DepressionFinderAndRouter(grid, routing="D4", reroute_flow=False)
+    finder.map_depressions()
+
+    assert len(finder.lake_outlets) == 1
+
+    outlet_node = finder.lake_outlets[0]
+    assert outlet_node == 13
+    assert receivers[outlet_node] == pit_node
+
+    finder._route_flow()
+
+    downstream_node = 14
+    assert receivers[pit_node] == outlet_node
+    assert receivers[outlet_node] == downstream_node
+
+    link = grid.at_node["flow__link_to_receiver_node"][outlet_node]
+    assert set(grid.nodes_at_link[link]) == {outlet_node, downstream_node}
+
+
+def test_subsumed_lake_preserves_existing_depth_and_outlet():
+    grid = RasterModelGrid((5, 5))
+
+    elevation = [
+        *[0.0, 0.0, 0.0, 0.0, 0.0],
+        *[0.0, 2.0, 2.0, 2.0, 0.0],
+        *[0.0, 2.0, -3.0, 2.0, 0.0],
+        *[0.0, 2.0, 2.0, 2.0, 0.0],
+        *[0.0, 0.0, 0.0, 0.0, 0.0],
+    ]
+    pit_node = 12
+    grid.at_node["topographic__elevation"] = elevation
+
+    finder = DepressionFinderAndRouter(grid, routing="D4", reroute_flow=False)
+    finder.map_depressions()
+
+    assert len(finder.lake_outlets) == 1
+    outlet_node = finder.lake_outlets[0]
+
+    # Start a second lake search on a node already mapped to the first lake.
+    status = finder.flood_status.copy()
+    status[pit_node] = FloodStatus._CURRENT_LAKE
+    grid.at_node["flood_status_code"] = status
+    finder._record_depression_depth_and_outlet(
+        np.array([pit_node]), outlet_node + 1, pit_node
+    )
+
+    assert status[pit_node] == FloodStatus._FLOODED
+    assert finder.depression_depth[pit_node] == 5.0
+    assert finder.depression_outlet_map[pit_node] == outlet_node
+    assert finder.lake_map[pit_node] == pit_node
+    assert finder.number_of_lakes == 1
 
 
 def test_route_to_multiple_error_raised():
@@ -1985,19 +2103,18 @@ def test_find_lowest_node_on_lake_perimeter_c():
 
     node_nbrs = df._node_nbrs
     flood_status = df.flood_status
-    elev = df._elev
     BIG_ELEV = df._BIG_ELEV
     nodes_this_depression = mg.zeros(at="node", dtype=int)
     nodes_this_depression[0] = 16
     pit_count = 1
 
     assert find_lowest_node_on_lake_perimeter_c(
-        node_nbrs, flood_status, elev, nodes_this_depression, pit_count, BIG_ELEV
+        node_nbrs, flood_status, z, nodes_this_depression, pit_count, BIG_ELEV
     ) == (23, 1)
     nodes_this_depression[1] = 8
     pit_count = 2
     assert find_lowest_node_on_lake_perimeter_c(
-        node_nbrs, flood_status, elev, nodes_this_depression, pit_count, BIG_ELEV
+        node_nbrs, flood_status, z, nodes_this_depression, pit_count, BIG_ELEV
     ) == (0, 2)
 
 

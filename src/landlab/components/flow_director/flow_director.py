@@ -7,8 +7,11 @@ the surface over which flow will be routed to the component, and sets up
 part of the boundary condition testing.
 """
 
+import numpy as np
+
 from landlab import Component
-from landlab.utils.return_array import return_array_at_node
+from landlab.core.component_utils import resolve_field
+from landlab.core.component_utils import validate_field
 
 
 class _FlowDirector(Component):
@@ -86,9 +89,9 @@ class _FlowDirector(Component):
 
         self._bc_set_code = self._grid.bc_set_code
 
-        # save elevations as class properties.
-        self._surface = surface
-        self._surface_values = return_array_at_node(grid, surface)
+        if not isinstance(surface, str):
+            surface = np.reshape(surface, -1).squeeze()
+        self._surface = validate_field(surface, grid=grid, at="node")
 
         grid.add_zeros("flow__sink_flag", at="node", dtype=bool, clobber=True)
 
@@ -112,16 +115,7 @@ class _FlowDirector(Component):
     @property
     def surface_values(self):
         """Values of the surface over which flow is directed."""
-        return self._surface_values
-
-    def _changed_surface(self):
-        """Check if the surface values have changed.
-
-        If the surface values are stored as a field, it is important to
-        check if they have changed since the component was instantiated.
-        """
-        if isinstance(self._surface, str):
-            self._surface_values = return_array_at_node(self._grid, self._surface)
+        return resolve_field(self._surface, grid=self.grid, at="node")
 
     def _check_updated_bc(self):
         # step 0. Check and update BCs

@@ -288,35 +288,40 @@ class DrainageDensity(Component):
                     "Channel mask and area "
                     "coefficient supplied. Defaulting "
                     "to channel mask, ignoring area "
-                    "coefficient."
+                    "coefficient.",
+                    stacklevel=2,
                 )
             if slope_coefficient is not None:
                 warn(
                     "Channel mask and slope "
                     "coefficient supplied. Defaulting "
                     "to channel mask, ignoring slope "
-                    "coefficient."
+                    "coefficient.",
+                    stacklevel=2,
                 )
             if area_exponent is not None:
                 warn(
                     "Channel mask and area "
                     "exponent supplied. Defaulting "
                     "to channel mask, ignoring area "
-                    "exponent."
+                    "exponent.",
+                    stacklevel=2,
                 )
             if slope_exponent is not None:
                 warn(
                     "Channel mask and slope "
                     "exponent supplied. Defaulting "
                     "to channel mask, ignoring slope "
-                    "exponent."
+                    "exponent.",
+                    stacklevel=2,
                 )
             if channelization_threshold is not None:
                 warn(
                     "Channel mask and channelization "
                     "threshold supplied. Defaulting "
                     "to channel mask, ignoring "
-                    "threshold."
+                    "threshold.",
+                    stacklevel=2,
                 )
             if grid.number_of_nodes != len(channel__mask):
                 raise ValueError(
@@ -324,7 +329,10 @@ class DrainageDensity(Component):
                 )
 
             if "channel__mask" in grid.at_node:
-                warn("Existing channel__mask grid field was overwritten.")
+                warn(
+                    "Existing channel__mask grid field was overwritten.",
+                    stacklevel=2,
+                )
 
             if channel__mask.dtype.type is not np.uint8:
                 raise ValueError("mask must by np.uint8")

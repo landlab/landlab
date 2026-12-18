@@ -427,6 +427,8 @@ class FlowDirectorMFD(_FlowDirectorToMany):
         is stored in the grid at:
         grid['node']['flow__receiver_nodes']
         """
+        surface = self.surface_values
+
         self._check_updated_bc()
 
         # step 1. Required inumpyuts for flow_directions_MFD
@@ -440,7 +442,7 @@ class FlowDirectorMFD(_FlowDirectorToMany):
             active_link_dir_at_node = self._grid.active_link_dirs_at_node
 
             # this needs to be the gradient
-            link_slope = self._grid.calc_grad_at_link(self._surface_values)
+            link_slope = self.grid.calc_grad_at_link(surface)
 
         # Option with diagonals.
         else:
@@ -458,7 +460,7 @@ class FlowDirectorMFD(_FlowDirectorToMany):
                     self._grid.active_diagonal_dirs_at_node,
                 )
             )
-            link_slope = self._grid.calc_grad_at_d8(self._surface_values)
+            link_slope = self.grid.calc_grad_at_d8(surface)
             links_at_node = self._grid.d8s_at_node
 
         # Step 2. Find and save base level nodes.
@@ -480,7 +482,7 @@ class FlowDirectorMFD(_FlowDirectorToMany):
             receiver_links,
             steepest_link,
         ) = flow_direction_mfd.flow_directions_mfd(
-            self._surface_values,
+            surface,
             neighbors_at_node,
             links_at_node,
             active_link_dir_at_node,

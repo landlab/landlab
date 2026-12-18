@@ -334,6 +334,8 @@ class FlowDirectorDINF(_FlowDirectorToMany):
         is stored in the grid at:
         grid['node']['flow__receiver_nodes']
         """
+        surface = self.surface_values
+
         self._check_updated_bc()
 
         # Step 1. Find and save base level nodes.
@@ -355,7 +357,7 @@ class FlowDirectorDINF(_FlowDirectorToMany):
             receiver_links,
             steepest_link,
         ) = flow_direction_dinf.flow_directions_dinf(
-            self._grid, self._surface_values, baselevel_nodes=baselevel_nodes
+            self.grid, surface, baselevel_nodes=baselevel_nodes
         )
 
         # Save the four outputs of this component.
