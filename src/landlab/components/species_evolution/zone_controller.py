@@ -410,7 +410,7 @@ class ZoneController:
         # Label clusters of `True` values in `mask`.
 
         if self._neighborhood_struct == "D8":
-            s = 3 * [[1, 1, 1]]
+            s = [[1, 1, 1], [1, 1, 1], [1, 1, 1]]
         elif self._neighborhood_struct == "D4":
             s = [[0, 1, 0], [1, 1, 1], [0, 1, 0]]
 

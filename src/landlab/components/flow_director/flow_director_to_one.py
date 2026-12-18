@@ -8,6 +8,7 @@ grid fields are set up correctly.
 """
 
 import numpy as np
+from requireit import require_array
 
 from landlab.components.flow_director.flow_director import _FlowDirector
 
@@ -119,22 +120,30 @@ class _FlowDirectorToOne(_FlowDirector):
 
     def __init__(self, grid, surface):
         """Initialize the _FlowDirectorTo_One class."""
-        # run init for the inherited class
-
         super().__init__(grid, surface)
-        self.initialize_output_fields()
 
         self._to_n_receivers = "one"
-        # initialize new fields
-        self._steepest_slope = grid.at_node["topographic__steepest_slope"]
 
-        self._links_to_receiver = grid.at_node["flow__link_to_receiver_node"]
-        if np.all(self._links_to_receiver == 0):
-            self._links_to_receiver.fill(self._grid.BAD_INDEX)
+        if "flow__link_to_receiver_node" not in grid.at_node:
+            grid.add_full(
+                "flow__link_to_receiver_node", grid.BAD_INDEX, at="node", dtype=int
+            )
+        require_array(
+            grid.at_node["flow__link_to_receiver_node"],
+            shape=(grid.number_of_nodes,),
+            dtype=np.signedinteger,
+            name="link to receiver node field",
+        )
 
-        self._receiver = grid.at_node["flow__receiver_node"]
-        if np.all(self._receiver == 0):
-            self._receiver.fill(self._grid.BAD_INDEX)
+        if "flow__receiver_node" not in grid.at_node:
+            grid.add_full("flow__receiver_node", grid.BAD_INDEX, at="node", dtype=int)
+        require_array(
+            grid.at_node["flow__receiver_node"],
+            shape=(grid.number_of_nodes,),
+            dtype=np.signedinteger,
+            name="receiver node field",
+        )
+        self.initialize_output_fields()
 
     def run_one_step(self):
         """run_one_step is not implemented for this component."""
@@ -146,7 +155,7 @@ class _FlowDirectorToOne(_FlowDirector):
     @property
     def links_to_receiver(self):
         """ID of link downstream of each node, which carries the discharge."""
-        return self._links_to_receiver
+        return self.grid.at_node["flow__link_to_receiver_node"]
 
     @property
     def node_receiving_flow(self):

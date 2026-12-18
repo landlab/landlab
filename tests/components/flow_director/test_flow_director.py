@@ -24,23 +24,23 @@ from landlab.components.flow_director.flow_director_to_one import _FlowDirectorT
 _THIS_DIR = os.path.abspath(os.path.dirname(__file__))
 
 
-def test_not_implemented():
+@pytest.mark.parametrize(
+    "director",
+    (
+        _FlowDirector,
+        _FlowDirectorToMany,
+        _FlowDirectorToOne,
+    ),
+)
+def test_not_implemented(director):
     """Test that private run_one_step is not implemented"""
 
     mg = RasterModelGrid((10, 10), xy_spacing=(1, 1))
     mg.add_field("topographic__elevation", mg.node_x**2 + mg.node_y**2, at="node")
 
-    fd0 = _FlowDirector(mg, "topographic__elevation")
+    fd = director(mg, "topographic__elevation")
     with pytest.raises(NotImplementedError):
-        fd0.run_one_step()
-
-    fd1 = _FlowDirectorToMany(mg, "topographic__elevation")
-    with pytest.raises(NotImplementedError):
-        fd1.run_one_step()
-
-    fd2 = _FlowDirectorToOne(mg, "topographic__elevation")
-    with pytest.raises(NotImplementedError):
-        fd2.run_one_step()
+        fd.run_one_step()
 
 
 def test_fields_already_added():
@@ -51,9 +51,9 @@ def test_fields_already_added():
     links_to_receiver = mg.add_field("flow__link_to_receiver_node", mg.nodes, at="node")
     fd = _FlowDirectorToOne(mg, "topographic__elevation")
 
-    assert_array_equal(r, fd._receiver)
-    assert_array_equal(links_to_receiver, fd._links_to_receiver)
-    assert_array_equal(s, fd._steepest_slope)
+    assert_array_equal(r, fd.node_receiving_flow)
+    assert_array_equal(links_to_receiver, fd.links_to_receiver)
+    assert_array_equal(s, fd.node_steepest_slope)
 
 
 def test_grid_type_testing():
@@ -335,7 +335,7 @@ def test_change_bc_post_init():
             24,
         ]
     )
-    assert_array_equal(true_receiver, fd._receiver)
+    assert_array_equal(true_receiver, fd.node_receiving_flow)
 
     mg.status_at_node[mg.nodes_at_bottom_edge] = mg.BC_NODE_IS_CLOSED
     fd.run_one_step()
@@ -368,7 +368,7 @@ def test_change_bc_post_init():
             24,
         ]
     )
-    assert_array_equal(new_true_receiver, fd._receiver)
+    assert_array_equal(new_true_receiver, fd.node_receiving_flow)
 
 
 def test_flow_director_steepest_flow__link_dir_field_creation():
