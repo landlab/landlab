@@ -4,9 +4,12 @@ models in Landlab.
 """
 
 import contextlib
+import os
+from collections.abc import Iterable
 
 import numpy as np
 import xarray as xr
+from requireit import require_members
 
 from landlab.utils import structured_grid as sgrid
 from landlab.utils.decorators import make_return_array_immutable
@@ -1481,8 +1484,10 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
     def save(self, path, names=None, format=None, at=None):
         """Save a grid and fields.
 
-        If more than one field name is specified for names when saving to ARC
-        ascii, multiple files will be produced, suffixed with the field names.
+        ESRI ASCII output requires equal x and y spacing. Each node field
+        is written to a separate file with the nodes at pixel centers.
+        When saving multiple fields, the field names are appended to the
+        filename before the extension. Existing files are not overwritten.
 
         When saving to netCDF (.nc), the fields are incorporated into the
         single named .nc file.
@@ -1512,7 +1517,6 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
 
         :meta landlab: info-grid
         """
-        from ..io import write_esri_ascii
         from ..io.netcdf import write_netcdf
 
         format = format or _guess_format_from_name(path)
@@ -1521,7 +1525,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
         if format == "netcdf":
             write_netcdf(path, self, format="NETCDF3_64BIT", names=names, at=at)
         elif format == "esri-ascii":
-            write_esri_ascii(path, self, names=names)
+            _save_esri_ascii(self, path, names=names)
         else:
             raise ValueError("format not understood")
 
@@ -2351,6 +2355,39 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
         self.status_at_node[outlet_id] = NodeStatus.FIXED_VALUE
 
 
+def _save_esri_ascii(
+    grid: ModelGrid,
+    path: str,
+    *,
+    names: Iterable[str] | None = None,
+):
+    """Write one ESRI ASCII file per selected node field."""
+    from landlab.io import esri_ascii
+
+    if isinstance(names, str):
+        names = [names]
+    names = set(grid.at_node if names is None else names)
+    if not names:
+        raise ValueError("no node fields to write")
+
+    require_members(names, allowed=grid.at_node)
+
+    base, ext = os.path.splitext(path)
+    paths = {name: path if len(names) == 1 else f"{base}_{name}{ext}" for name in names}
+
+    existing = {p for p in paths.values() if os.path.exists(p)}
+    if existing:
+        raise ValueError(
+            f"file{'s' if len(existing) > 1 else ''} must not exist:"
+            f" {', '.join(sorted(existing))}"
+        )
+
+    for name, target in paths.items():
+        content = esri_ascii.dump(grid, name=name)
+        with open(target, "x") as stream:
+            stream.write(content)
+
+
 def _guess_format_from_name(path):
     """Get file format by name.
 
@@ -2364,8 +2401,6 @@ def _guess_format_from_name(path):
     str
         File format as a string.
     """
-    import os
-
     fname = os.path.basename(path)
 
     if fname.endswith(".nc"):
@@ -2391,8 +2426,6 @@ def _add_format_extension(path, format):
     str
         File name with the file-format extension added.
     """
-    import os
-
     base, ext = os.path.splitext(path)
     if format == "netcdf":
         ext = ".nc"

@@ -58,9 +58,21 @@ class OverlandFlowBates(Component):
 
     Examples
     --------
-    >>> DEM_name = "DEM_name.asc"
-    >>> rg, z = read_esri_ascii(DEM_name)  # doctest: +SKIP
-    >>> of = OverlandFlowBates(rg)  # doctest: +SKIP
+    >>> from landlab.components import OverlandFlowBates
+    >>> from landlab.io import esri_ascii
+    >>> dem = '''
+    ... ncols 3
+    ... nrows 3
+    ... xllcorner 0
+    ... yllcorner 0
+    ... cellsize 10
+    ... 3 3 3
+    ... 2 2 2
+    ... 1 1 1
+    ... '''.strip()
+    >>> grid = esri_ascii.loads(dem, name="topographic__elevation")
+    >>> _ = grid.add_zeros("surface_water__depth", at="node")
+    >>> of = OverlandFlowBates(grid)
 
     References
     ----------
