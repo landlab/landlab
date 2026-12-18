@@ -4,6 +4,7 @@ from typing import Any
 from typing import TypeAlias
 from typing import TypeVar
 
+import numpy as np
 from numpy.typing import ArrayLike
 from requireit import require_instance
 from requireit import require_one_of
@@ -17,6 +18,7 @@ from landlab.components.flow_director.flow_director_dinf import FlowDirectorDINF
 from landlab.components.flow_director.flow_director_mfd import FlowDirectorMFD
 from landlab.components.flow_director.flow_director_steepest import FlowDirectorSteepest
 from landlab.components.lake_fill.lake_fill_barnes import LakeMapperBarnes
+from landlab.grid.nodestatus import NodeStatus
 
 _Value = TypeVar("_Value")
 _DepressionFinder: TypeAlias = DepressionFinderAndRouter | LakeMapperBarnes
@@ -53,6 +55,10 @@ DEPRESSION_FINDER_KEYWORDS: set[str] = {
     "ignore_overfill",
     "track_lakes",
 }
+
+
+def find_closed_boundary_nodes(grid):
+    return np.flatnonzero(grid.status_at_node == NodeStatus.CLOSED)
 
 
 def select_keywords(

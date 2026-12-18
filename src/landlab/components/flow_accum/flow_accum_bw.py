@@ -256,15 +256,14 @@ def find_drainage_area_and_discharge(
     >>> q
     array([  1.,   3.,   1.,   1.,  10.,   4.,   3.,   2.,   1.,   1.])
     """
-    # Number of points
-    np = len(s)
+    n_points = len(s)
 
     # Initialize the drainage_area and discharge arrays. Drainage area starts
     # out as the area of the cell in question, then (unless the cell has no
     # donors) grows from there. Discharge starts out as the cell's local runoff
     # rate times the cell's surface area.
-    drainage_area = numpy.zeros(np, dtype=int) + node_cell_area
-    discharge = numpy.zeros(np, dtype=int) + node_cell_area * runoff
+    drainage_area = numpy.full(n_points, node_cell_area, dtype=float)
+    discharge = drainage_area * runoff
 
     # Optionally zero out drainage area and discharge at boundary nodes
     if boundary_nodes is not None:
@@ -273,9 +272,9 @@ def find_drainage_area_and_discharge(
 
     # Call the cfunc to work accumulate from upstream to downstream, permitting
     # transmission losses
-    _accumulate_bw(np, s, r, drainage_area, discharge)
+    _accumulate_bw(n_points, s, r, drainage_area, discharge)
     # nodes at channel heads can still be negative with this method, so...
-    discharge = discharge.clip(0.0)
+    discharge.clip(0.0, out=discharge)
 
     return drainage_area, discharge
 
@@ -396,15 +395,14 @@ def find_drainage_area_and_discharge_lossy(
     >>> q
     array([1., 1., 1., 1., 1., 1., 1., 1., 1., 1.])
     """
-    # Number of points
-    np = len(s)
+    n_points = len(s)
 
     # Initialize the drainage_area and discharge arrays. Drainage area starts
     # out as the area of the cell in question, then (unless the cell has no
     # donors) grows from there. Discharge starts out as the cell's local runoff
     # rate times the cell's surface area.
-    drainage_area = numpy.zeros(np, dtype=int) + node_cell_area
-    discharge = numpy.zeros(np, dtype=int) + node_cell_area * runoff
+    drainage_area = numpy.full(n_points, node_cell_area, dtype=float)
+    discharge = drainage_area * runoff
     # note no loss occurs at a node until the water actually moves along a link
 
     # Optionally zero out drainage area and discharge at boundary nodes
@@ -414,7 +412,7 @@ def find_drainage_area_and_discharge_lossy(
 
     # Iterate backward through the list, which means we work from upstream to
     # downstream.
-    for i in range(np - 1, -1, -1):
+    for i in range(n_points - 1, -1, -1):
         donor = s[i]
         recvr = r[donor]
         lrec = link_to_receiver[donor]

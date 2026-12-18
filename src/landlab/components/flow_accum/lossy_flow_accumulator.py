@@ -9,6 +9,8 @@ from inspect import signature
 from landlab.components.flow_accum import FlowAccumulator
 from landlab.components.flow_accum import flow_accum_bw
 from landlab.components.flow_accum import flow_accum_to_n
+from landlab.components.flow_accum._utils import find_closed_boundary_nodes
+from landlab.core.component_utils import FieldLike
 from landlab.core.component_utils import resolve_field
 
 
@@ -302,6 +304,7 @@ class LossyFlowAccumulator(FlowAccumulator):
         runoff_rate=None,
         depression_finder=None,
         loss_function=None,
+        cell_area: FieldLike | None = None,
         **kwargs,
     ):
         """Initialize the FlowAccumulator component.
@@ -330,6 +333,11 @@ class LossyFlowAccumulator(FlowAccumulator):
             through model run time. If both the field and argument are present at
             the time of initialization, runoff_rate will *overwrite* the field. If
             neither are set, defaults to spatially constant unit input.
+        cell_area : str, array_like, or float, optional
+            Local contributing area per node. Defaults to the grid's geometric
+            areas or, if unavailable, the node field ``cell_area_at_node``.
+            Field names are resolved each step. Closed nodes contribute zero
+            area and discharge.
         depression_finder : str, class, instance of class, optional
             A string of class name (e.g., ``'DepressionFinderAndRouter'``), an
             uninstantiated :class:`~.DepressionFinder` class,
@@ -372,6 +380,7 @@ class LossyFlowAccumulator(FlowAccumulator):
             surface=surface,
             flow_director=flow_director,
             runoff_rate=runoff_rate,
+            cell_area=cell_area,
             depression_finder=depression_finder,
             **kwargs,
         )
@@ -449,6 +458,8 @@ class LossyFlowAccumulator(FlowAccumulator):
 
     def _accumulate_A_Q_to_one(self, s, r):
         """Accumulate area and discharge for a route-to-one scheme."""
+        closed_boundary_nodes = find_closed_boundary_nodes(self.grid)
+
         node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
         link = self._grid.at_node["flow__link_to_receiver_node"]
         a, q = flow_accum_bw.find_drainage_area_and_discharge_lossy(
@@ -459,11 +470,14 @@ class LossyFlowAccumulator(FlowAccumulator):
             self._grid,
             node_cell_area,
             self._grid.at_node["water__unit_flux_in"],
+            boundary_nodes=closed_boundary_nodes,
         )
         return a, q
 
     def _accumulate_A_Q_to_n(self, s, r, p):
         """Accumulate area and discharge for a route-to-one scheme."""
+        closed_boundary_nodes = find_closed_boundary_nodes(self.grid)
+
         node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
         link = self._grid.at_node["flow__link_to_receiver_node"]
         a, q = flow_accum_to_n.find_drainage_area_and_discharge_to_n_lossy(
@@ -475,5 +489,6 @@ class LossyFlowAccumulator(FlowAccumulator):
             self._grid,
             node_cell_area,
             self._grid.at_node["water__unit_flux_in"],
+            boundary_nodes=closed_boundary_nodes,
         )
         return a, q
