@@ -1,0 +1,2 @@
+Fixed `FlowAccumulator` and `LossyFlowAccumulator` to account for
+changes to closed boundary nodes during a simulation.

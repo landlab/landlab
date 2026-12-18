@@ -539,15 +539,15 @@ def find_drainage_area_and_discharge_to_n(
              2.74  ,   2.845 ,   1.05  ,   1.    ])
     """
     # Number of points
-    np = r.shape[0]
-    q = r.shape[1]
+    n_points = r.shape[0]
+    max_receivers = r.shape[1]
 
     # Initialize the drainage_area and discharge arrays. Drainage area starts
     # out as the area of the cell in question, then (unless the cell has no
     # donors) grows from there. Discharge starts out as the cell's local runoff
     # rate times the cell's surface area.
-    drainage_area = numpy.zeros(np) + node_cell_area
-    discharge = numpy.zeros(np) + node_cell_area * runoff
+    drainage_area = numpy.full(n_points, node_cell_area, dtype=float)
+    discharge = drainage_area * runoff
 
     # Optionally zero out drainage area and discharge at boundary nodes
     if boundary_nodes is not None:
@@ -556,9 +556,9 @@ def find_drainage_area_and_discharge_to_n(
 
     # Call the cfunc to work accumulate from upstream to downstream, permitting
     # transmission losses
-    _accumulate_to_n(np, q, s, r, p, drainage_area, discharge)
+    _accumulate_to_n(n_points, max_receivers, s, r, p, drainage_area, discharge)
     # nodes at channel heads can still be negative with this method, so...
-    discharge = discharge.clip(0.0)
+    discharge.clip(0.0, out=discharge)
 
     return drainage_area, discharge
 
@@ -675,15 +675,14 @@ def find_drainage_area_and_discharge_to_n_lossy(
     array([1., 1., 1., 1.])
     """
     # Number of points
-    np = r.shape[0]
-    q = r.shape[1]
+    n_points = r.shape[0]
 
     # Initialize the drainage_area and discharge arrays. Drainage area starts
     # out as the area of the cell in question, then (unless the cell has no
     # donors) grows from there. Discharge starts out as the cell's local runoff
     # rate times the cell's surface area.
-    drainage_area = numpy.zeros(np) + node_cell_area
-    discharge = numpy.zeros(np) + node_cell_area * runoff
+    drainage_area = numpy.full(n_points, node_cell_area, dtype=float)
+    discharge = drainage_area * runoff
 
     # grab the field to output loss to
 
@@ -694,19 +693,15 @@ def find_drainage_area_and_discharge_to_n_lossy(
 
     # Iterate backward through the list, which means we work from upstream to
     # downstream.
-    for i in range(np - 1, -1, -1):
-        donor = s[i]
-        for v in range(q):
-            recvr = r[donor, v]
-            lrec = link_to_receiver[donor, v]
-            proportion = p[donor, v]
+    for donor in s[::-1]:
+        for recvr, lrec, proportion in zip(
+            r[donor], link_to_receiver[donor], p[donor], strict=True
+        ):
             if proportion > 0 and donor != recvr:
                 drainage_area[recvr] += proportion * drainage_area[donor]
                 discharge_head = proportion * discharge[donor]
-                discharge_remaining = numpy.clip(
-                    loss_function(discharge_head, donor, lrec, grid),
-                    0.0,
-                    float("inf"),
+                discharge_remaining = max(
+                    loss_function(discharge_head, donor, lrec, grid), 0.0
                 )
                 grid.at_node["surface_water__discharge_loss"][donor] += (
                     discharge_head - discharge_remaining

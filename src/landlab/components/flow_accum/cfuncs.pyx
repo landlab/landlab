@@ -65,30 +65,35 @@ cpdef _accumulate_to_n(
 
 
 @cython.boundscheck(False)
-cpdef _accumulate_bw(
-    long size,
-    id_t [:] s,
-    id_t [:] r,
-    cython.floating [:] drainage_area,
-    cython.floating [:] discharge,
+@cython.wraparound(False)
+@cython.nonecheck(False)
+def _accumulate_bw(
+    const Py_ssize_t size,
+    const id_t [:] donors,
+    const id_t [:] receivers,
+    cython.floating [::1] drainage_area,
+    cython.floating [::1] discharge,
 ):
     """
     Accumulates drainage area and discharge, permitting transmission losses.
     """
-    cdef int donor, recvr, i
-    cdef float accum
+    cdef Py_ssize_t donor
+    cdef Py_ssize_t recvr
+    cdef Py_ssize_t i
+    cdef double accum
 
     # Iterate backward through the list, which means we work from upstream to
     # downstream.
-    for i in range(size - 1, -1, -1):
-        donor = s[i]
-        recvr = r[donor]
-        if donor != recvr:
-            drainage_area[recvr] += drainage_area[donor]
-            accum = discharge[recvr] + discharge[donor]
-            if accum < 0.:
-                accum = 0.
-            discharge[recvr] = accum
+    with nogil:
+        for i in range(size - 1, -1, -1):
+            donor = donors[i]
+            recvr = receivers[donor]
+            if donor != recvr:
+                drainage_area[recvr] += drainage_area[donor]
+                accum = discharge[recvr] + discharge[donor]
+                if accum < 0.:
+                    accum = 0.
+                discharge[recvr] = accum
 
 
 @cython.boundscheck(False)

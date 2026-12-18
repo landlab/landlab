@@ -6,9 +6,13 @@ DEJH, late 2018
 
 from inspect import signature
 
+from requireit import require_array
+
 from landlab.components.flow_accum import FlowAccumulator
 from landlab.components.flow_accum import flow_accum_bw
 from landlab.components.flow_accum import flow_accum_to_n
+from landlab.components.flow_accum._utils import find_closed_boundary_nodes
+from landlab.core.component_utils import FieldLike
 from landlab.core.component_utils import resolve_field
 
 
@@ -34,13 +38,6 @@ class LossyFlowAccumulator(FlowAccumulator):
     together. Note that the :class:`.DepressionFinderAndRouter`
     is not particularly intelligent when running on lossy streams, and in particular,
     it will reroute flow around pits even when they are in fact not filled due to loss.
-
-    .. note::
-
-        The perimeter nodes *NEVER* contribute to the accumulating flux, even
-        if the  gradients from them point inwards to the main body of the grid.
-        This is because under Landlab definitions, perimeter nodes lack cells, so
-        cannot accumulate any discharge.
 
     :class:`~.LossyFlowAccumulator` stores as :class:`~.ModelGrid` fields:
 
@@ -302,6 +299,7 @@ class LossyFlowAccumulator(FlowAccumulator):
         runoff_rate=None,
         depression_finder=None,
         loss_function=None,
+        cell_area: FieldLike | None = None,
         **kwargs,
     ):
         """Initialize the FlowAccumulator component.
@@ -315,27 +313,33 @@ class LossyFlowAccumulator(FlowAccumulator):
         ----------
         grid : ModelGrid
             A Landlab grid.
-        surface : str, int or ndarray of int
-            The surface to direct flow across.  Can be a field name at node or
-            an array of length *node*.
-        flow_director : str, class or instance of class.
+        surface : str or array_like, optional
+            Node field name or array of surface elevations to direct flow across.
+        flow_director : str, type, or flow director instance, optional
             A string of method or class name (e.g. ``'D8'`` or ``'FlowDirectorD8'``), an
             uninstantiated FlowDirector class, or an instance of a
             :class:`FlowDirector` class. This sets the method
             used to calculate flow directions.
-        runoff_rate : str, ndarray, or float, optional
+        runoff_rate : str, array_like, or float, optional
             If provided, sets the runoff rate [m/time] and will be assigned to the grid
             field ``'water__unit_flux_in'``. If a spatially and and temporally variable
             runoff rate is desired, pass this field name and update the field
             through model run time. If both the field and argument are present at
             the time of initialization, runoff_rate will *overwrite* the field. If
             neither are set, defaults to spatially constant unit input.
-        depression_finder : str, class, instance of class, optional
-            A string of class name (e.g., ``'DepressionFinderAndRouter'``), an
-            uninstantiated :class:`~.DepressionFinder` class,
-            or an instance of a :class:`~.DepressionFinder` class.
-            This sets the method for depression finding.
-        loss_function : func, optional
+        cell_area : str, array_like, or float, optional
+            Local contributing area per node. Defaults to the grid's geometric
+            areas or, if unavailable, the node field ``cell_area_at_node``.
+            Field names are resolved each step.
+
+            With default geometric cell areas, perimeter nodes without cells
+            contribute zero local area and discharge. An explicit ``cell_area``
+            gives open perimeter nodes the supplied local area and a local discharge
+            equal to that area times the runoff rate. Closed nodes contribute zero
+            local area and discharge.
+        depression_finder : str, type, DepressionFinderAndRouter, or LakeMapperBarnes, optional
+            Name, class, or instance of the component used for depression finding.
+        loss_function : callable, optional
             A function of the form ``f(Qw, [node_ID, [linkID, [grid]]])``, where Qw is
             the discharge at a node, node_ID the ID of the node at which the loss
             is to be calculated, linkID is the ID of the link down which the
@@ -353,12 +357,9 @@ class LossyFlowAccumulator(FlowAccumulator):
             This function expects (float, [int, [int, [ModelGrid]]]), and
             return a single float, the new discharge value. This behavior is
             verified during component instantiation.
-        **kwargs : optional
-            Any additional parameters to pass to a FlowDirector or
-            DepressionFinderAndRouter instance (e.g., partition_method for
-            FlowDirectorMFD). This will have no effect if an instantiated
-            component is passed using the flow_director or depression_finder
-            keywords.
+        **kwargs : dict
+            Keyword arguments for constructing a flow director or depression finder,
+            such as ``partition_method`` for ``FlowDirectorMFD``.
         """
 
         # add the new loss discharge field if necessary:
@@ -372,6 +373,7 @@ class LossyFlowAccumulator(FlowAccumulator):
             surface=surface,
             flow_director=flow_director,
             runoff_rate=runoff_rate,
+            cell_area=cell_area,
             depression_finder=depression_finder,
             **kwargs,
         )
@@ -449,8 +451,14 @@ class LossyFlowAccumulator(FlowAccumulator):
 
     def _accumulate_A_Q_to_one(self, s, r):
         """Accumulate area and discharge for a route-to-one scheme."""
+        closed_boundary_nodes = find_closed_boundary_nodes(self.grid)
+
         node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
         link = self._grid.at_node["flow__link_to_receiver_node"]
+        require_array(
+            node_cell_area, shape=(self.grid.number_of_nodes,), name="cell_area"
+        )
+
         a, q = flow_accum_bw.find_drainage_area_and_discharge_lossy(
             s,
             r,
@@ -459,13 +467,20 @@ class LossyFlowAccumulator(FlowAccumulator):
             self._grid,
             node_cell_area,
             self._grid.at_node["water__unit_flux_in"],
+            boundary_nodes=closed_boundary_nodes,
         )
         return a, q
 
     def _accumulate_A_Q_to_n(self, s, r, p):
         """Accumulate area and discharge for a route-to-one scheme."""
+        closed_boundary_nodes = find_closed_boundary_nodes(self.grid)
+
         node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
         link = self._grid.at_node["flow__link_to_receiver_node"]
+        require_array(
+            node_cell_area, shape=(self.grid.number_of_nodes,), name="cell_area"
+        )
+
         a, q = flow_accum_to_n.find_drainage_area_and_discharge_to_n_lossy(
             s,
             r,
@@ -475,5 +490,6 @@ class LossyFlowAccumulator(FlowAccumulator):
             self._grid,
             node_cell_area,
             self._grid.at_node["water__unit_flux_in"],
+            boundary_nodes=closed_boundary_nodes,
         )
         return a, q
