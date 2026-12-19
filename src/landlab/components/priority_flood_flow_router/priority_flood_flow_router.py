@@ -17,6 +17,7 @@ import copy as cp
 from functools import partial
 
 import numpy as np
+import richdem
 
 from landlab import Component
 from landlab import FieldError
@@ -368,8 +369,6 @@ class PriorityFloodFlowRouter(Component):
         keyword arguments, tests the argument of runoff, and
         initializes new fields.
         """
-        self._richdem = self.load_richdem()
-
         super().__init__(grid)
         # Keep a local reference to the grid
 
@@ -515,20 +514,6 @@ class PriorityFloodFlowRouter(Component):
         # Create properties specific to RichDEM
         self._create_richdem_properties()
 
-    @staticmethod
-    def load_richdem():
-        try:
-            import _richdem  # noqa: F401
-            import richdem
-        except ModuleNotFoundError as exc:
-            raise ModuleNotFoundError(
-                "PriorityFloodFlowRouter requires richdem but richdem is not installed. "
-                "You can install richdem either from source "
-                "(https://github.com/r-barnes/richdem), or through conda "
-                "(conda install richdem -c conda-forge) or pip (pip install richdem)."
-            ) from exc
-        return richdem
-
     @property
     def surface_values(self):
         """Values of the surface over which flow is directed."""
@@ -555,7 +540,7 @@ class PriorityFloodFlowRouter(Component):
 
     def _create_richdem_properties(self):
         self._depression_free_dem = cp.deepcopy(
-            self._richdem.rdarray(
+            richdem.rdarray(
                 self._surface_values.reshape(self.grid.shape),
                 no_data=-9999,
             )
@@ -573,7 +558,7 @@ class PriorityFloodFlowRouter(Component):
 
         self._closed = np.zeros(self._grid.number_of_nodes, dtype=np.uint8)
         self._closed[self._grid.status_at_node == NodeStatus.CLOSED] = 1
-        self._closed = self._richdem.rdarray(
+        self._closed = richdem.rdarray(
             self._closed.reshape(self._grid.shape), no_data=-9999
         )
         self._closed.geotransform = [0, 1, 0, 0, 0, -1]
@@ -605,7 +590,7 @@ class PriorityFloodFlowRouter(Component):
             self._depression_free_dem[self._closed == 1] = np.inf
             # Calculate flow direction (proportion) and accumulation using RichDEM
             with self._suppress_output():
-                props_Pf = self._richdem.FlowProportions(
+                props_Pf = richdem.flow_proportions(
                     dem=self._depression_free_dem,
                     method=flow_metric,
                     exponent=self._exponent,
@@ -810,7 +795,7 @@ class PriorityFloodFlowRouter(Component):
 
     def remove_depressions(self, flow_metric="D8"):
         self._depression_free_dem = cp.deepcopy(
-            self._richdem.rdarray(
+            richdem.rdarray(
                 self._surface_values.reshape(self.grid.shape),
                 no_data=-9999,
             )
@@ -825,7 +810,7 @@ class PriorityFloodFlowRouter(Component):
             topology = "D8"
         with self._suppress_output():
             if self._depression_handler == "fill":
-                self._richdem.FillDepressions(
+                richdem.fill_depressions(
                     self._depression_free_dem,
                     epsilon=self._epsilon,
                     in_place=True,
@@ -833,7 +818,7 @@ class PriorityFloodFlowRouter(Component):
                 )
 
             elif self._depression_handler == "breach":
-                self._richdem.BreachDepressions(
+                richdem.breach_depressions(
                     self._depression_free_dem, in_place=True, topology=topology
                 )
 
@@ -884,7 +869,7 @@ class PriorityFloodFlowRouter(Component):
 
         # Only core nodes (status == 0) need to receive a weight
         wg[self._grid.status_at_node != NodeStatus.CORE] = 0
-        wg = self._richdem.rdarray(
+        wg = richdem.rdarray(
             wg.reshape(self.grid.shape),
             no_data=-9999,
         )
@@ -892,7 +877,7 @@ class PriorityFloodFlowRouter(Component):
 
         with self._suppress_output():
             a[:] = np.array(
-                self._richdem.FlowAccumFromProps(props=props_Pf, weights=wg).reshape(
+                richdem.flow_accum_from_props(props=props_Pf, weights=wg).reshape(
                     self.grid.number_of_nodes
                 )
             )
@@ -901,10 +886,10 @@ class PriorityFloodFlowRouter(Component):
             wg = self.grid.at_node["water__unit_flux_in"] * self.grid.dx * self.grid.dx
             # Only core nodes (status == 0) need to receive a weight
             wg[self._grid.status_at_node != NodeStatus.CORE] = 0
-            wg = self._richdem.rdarray(wg.reshape(self.grid.shape), no_data=-9999)
+            wg = richdem.rdarray(wg.reshape(self.grid.shape), no_data=-9999)
             wg.geotransform = [0, 1, 0, 0, 0, -1]
             with self._suppress_output():
-                q_pf = self._richdem.FlowAccumFromProps(props=props_Pf, weights=wg)
+                q_pf = richdem.flow_accum_from_props(props=props_Pf, weights=wg)
             q[:] = np.array(q_pf.reshape(self.grid.number_of_nodes))
         else:
             q[:] = self._drainage_area

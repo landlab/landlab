@@ -11,13 +11,6 @@ from landlab.components import FlowAccumulator
 from landlab.components import PriorityFloodFlowRouter
 from landlab.components import SpaceLargeScaleEroder
 
-try:
-    PriorityFloodFlowRouter.load_richdem()
-except ModuleNotFoundError:
-    with_richdem = False
-else:
-    with_richdem = True
-
 
 def test_inputFields_flowRouter():
     """
@@ -705,8 +698,6 @@ def test_can_run_with_hex():
         z[mg.core_nodes] += U * dt
 
 
-@pytest.mark.richdem
-@pytest.mark.skipif(not with_richdem, reason="richdem is not installed")
 def test_matches_detachment_solution_PF():
     # %%
     """
@@ -791,8 +782,6 @@ def test_matches_detachment_solution_PF():
 
 # %%
 @pytest.mark.slow
-@pytest.mark.richdem
-@pytest.mark.skipif(not with_richdem, reason="richdem is not installed")
 def test_matches_transport_solution_PF():
     """
     Test that model matches the transport-limited analytical solution
@@ -908,8 +897,6 @@ def test_matches_transport_solution_PF():
 
 # %%
 @pytest.mark.slow
-@pytest.mark.richdem
-@pytest.mark.skipif(not with_richdem, reason="richdem is not installed")
 def test_matches_bedrock_alluvial_solution_PF():
     """
     Test that model matches the bedrock-alluvial analytical solution
@@ -1023,8 +1010,6 @@ def test_matches_bedrock_alluvial_solution_PF():
 
 # %%
 @pytest.mark.slow
-@pytest.mark.richdem
-@pytest.mark.skipif(not with_richdem, reason="richdem is not installed")
 def test_matches_bedrock_alluvial_solution_PF_extended_range():
     """
     Test that model matches the bedrock-alluvial analytical solution
@@ -1133,8 +1118,6 @@ def test_matches_bedrock_alluvial_solution_PF_extended_range():
 
 # %%
 @pytest.mark.slow
-@pytest.mark.richdem
-@pytest.mark.skipif(not with_richdem, reason="richdem is not installed")
 def test_matches_bedrock_alluvial_solution_PF_high_v_high_hstar():
     """
     Test that model matches the bedrock-alluvial analytical solution

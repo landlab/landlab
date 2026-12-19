@@ -16,11 +16,6 @@ from landlab import RasterModelGrid
 from landlab.components import BedrockLandslider
 from landlab.components import PriorityFloodFlowRouter
 
-try:
-    PriorityFloodFlowRouter.load_richdem()
-except ModuleNotFoundError:
-    pytestmark = pytest.mark.skip(reason="richdem is not installed")
-
 
 def test_inputFields_flowRouter():
     """
