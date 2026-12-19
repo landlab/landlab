@@ -18,7 +18,7 @@ Once you have installed Landlab ({ref}`developer install <install>`)
 and {ref}`created your own branch <landlab-develop-with-git>`, you can start
 writing a Python script for your component.
 
-See [this tutorial](https://mybinder.org/v2/gh/landlab/landlab/master?filepath=notebooks/tutorials/making_components/making_components.ipynb)
+See [this tutorial](https://mybinder.org/v2/gh/landlab/landlab/master?filepath=docs/source/tutorials/making_components/making_components.ipynb)
 for instructions on the structure and content of your component code. See also
 [this example pull request](https://github.com/landlab/landlab/pull/678), which
 shows you the common set of files (such as `__init__.py` and documentation
@@ -39,12 +39,12 @@ We recommend that you review the Landlab [development practices](/development/pr
 
 ## Files structure
 
-For your new component, you should create a folder in
-`landlab/landlab/components` called `<my_component_name>` that contains:
+From the root of the Landlab repository, create a folder under
+`src/landlab/components` called `<my_component_name>` that contains:
 
 - Your Python script `my_component_name.py`
 
-- `_init_.py` which is structured as
+- `__init__.py` which is structured as
 
   ```python
   from .my_component_name import MyComponent
@@ -54,29 +54,30 @@ For your new component, you should create a folder in
   ]
   ```
 
-  Where
+  Here, `my_component_name` is the name of the Python module and `MyComponent`
+  is the class defined in that module.
 
-  > - `'.my_component_name'` is the name of the python script.
-  > - `'MyComponent'` is as defined in the \_name header of your python script
+  Define complete component metadata in the class's `_info` attribute, as
+  described in the {ref}`component recommendations <dev-component-rules>`.
+  The `docs/index.toml` file is generated from component metadata with
+  `nox -s build-index`; do not edit it manually.
 
-  See [this tutorial](https://mybinder.org/v2/gh/landlab/landlab/master?filepath=notebooks/tutorials/making_components/making_components.ipynb)
+  See [this tutorial](https://mybinder.org/v2/gh/landlab/landlab/master?filepath=docs/source/tutorials/making_components/making_components.ipynb)
   on making a component for additional document requirements.
 
   In addition there are a number of recommendations and requirements for
   Landlab components {ref}`summarized here <dev-component-rules>`.
 
-- a folder in the `landlab/tests/components/<my_component_name>` directory containing
+- a folder in `tests/components/<my_component_name>` containing
   unit tests. The unit tests are run every time changes are pushed to the
   Landlab repository. They should go through every line of your code (e.g.
   test every possible scenario in if/else loops, exceptions, etc.). See
-  [the tutorial on making a component](https://mybinder.org/v2/gh/landlab/landlab/master?filepath=notebooks/tutorials/making_components/making_components.ipynb)
+  [the tutorial on making a component](https://mybinder.org/v2/gh/landlab/landlab/master?filepath=docs/source/tutorials/making_components/making_components.ipynb)
   for instructions about making docstring tests and the next section for more
   information about making the unit tests.
 
-- a document in `docs/source/reference/components` called `my_component_name.rst`.
-  Look at other documents in that folder to get a sense of the typical format.
-  This document is what will put your component's documentation on the
-  ReadTheDocs page. See more below.
+- descriptive docstrings for the component and its public methods. The API
+  reference is generated from the Python source when the documentation is built.
 
 Once everything is working, you can {ref}`create a pull request <landlab-develop-with-git>`
 to have your branch merged into the master so that your component can be
@@ -90,26 +91,11 @@ to re-run the tests (you don't need to make another pull request).
 
 ## Getting your component into the documentation
 
-Landlab uses the third party Sphinx code documentation tool to automatically
-build the {ref}`Reference section <api>` that list our user-facing components.
-This means your new component won't appear on the webpages unless you also make
-some changes to files you'll find in `landlab/docs/source`.
-
-You need to modify `landlab/docs/source/reference/components/index.rst`, and
-also create a new file in the folder
-`landlab/docs/source/reference/components`, called
-`[short_name_for_your_component].rst`.
-
-The best advice for both of these is to follow an existing example.
-
-For the new `.rst` file, use e.g. `diffusion.rst` as a template. The first line
-with the path specification needs to be changed to give the same name as the
-`.py` file in which your component lives; the rest of the code text stays the
-same.
-
-For the update to `index.rst`, just copy what has been done for the others,
-where the path specification now points at the new `.rst` file you made, i.e.,
-`[short_name_for_your_component]` (leaving off the `.rst`).
+Landlab uses Sphinx to generate the {ref}`API reference <api>` from component
+source code and docstrings. The user-guide component list is generated from
+`docs/index.toml`, which is built from each component's metadata with
+`nox -s build-index`. You do not need to create or edit individual component
+reference pages or a manual component toctree.
 
 Note your component won't appear on the user-facing part of the website until
 it's included in a Landlab release.
