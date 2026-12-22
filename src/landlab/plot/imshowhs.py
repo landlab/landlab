@@ -493,7 +493,7 @@ def _imshowhs_grid_values(
     else:
         cmap.set_bad(alpha=0.0)
 
-    values.shape = grid.shape
+    values = values.reshape(grid.shape, copy=False)
 
     if isinstance(grid, RasterModelGrid):
         # somethingToPlot is a flag indicating if any pixels should be plotted.
