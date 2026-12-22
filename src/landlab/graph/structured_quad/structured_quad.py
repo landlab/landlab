@@ -622,10 +622,10 @@ class StructuredQuadGraph(StructuredQuadGraphExtras):
         )
 
         if shape:
-            node_y.shape = shape
-            node_x.shape = shape
+            node_y = node_y.reshape(shape, copy=False)
+            node_x = node_x.reshape(shape, copy=False)
         else:
-            node_x.shape = node_y.shape
+            node_x = node_x.reshape(node_y.shape, copy=False)
 
         if node_y.shape != node_x.shape:
             raise ValueError("shape mismatch in node x and y coordinates")
@@ -638,10 +638,10 @@ class StructuredQuadGraph(StructuredQuadGraphExtras):
         node_x = np.asarray(yx_at_node[1], dtype=float)
 
         if shape:
-            node_y.shape = shape
-            node_x.shape = shape
+            node_y = node_y.reshape(shape, copy=False)
+            node_x = node_x.reshape(shape, copy=False)
         else:
-            node_x.shape = node_y.shape
+            node_x = node_x.reshape(node_y.shape, copy=False)
 
         if node_y.shape != node_x.shape:
             raise ValueError("shape mismatch in node x and y coordinates")

@@ -325,12 +325,11 @@ def test_horizontal_active_link_ids():
     assert_array_equal(links, np.array([[4, 5, 6]]))
 
     links = sgrid.horizontal_active_link_ids((1, 4))
-    expected = np.array([], ndmin=2, dtype=np.int64)
-    expected.shape = (0, 3)
+    expected = np.empty((0, 3), dtype=np.int64)
     assert_array_equal(expected, links)
 
     links = sgrid.horizontal_active_link_ids((4, 1))
-    expected.shape = (2, 0)
+    expected = np.empty((2, 0), dtype=np.int64)
     assert_array_equal(expected, links)
 
     node_status = np.ones((4, 5), dtype=int)
@@ -356,12 +355,11 @@ def test_vertical_active_link_ids():
     assert_array_equal(links, np.array([[0, 1], [2, 3]]))
 
     links = sgrid.vertical_active_link_ids((1, 4))
-    expected = np.array([], ndmin=2, dtype=np.int64)
-    expected.shape = (0, 2)
+    expected = np.empty((0, 2), dtype=np.int64)
     assert_array_equal(expected, links)
 
     links = sgrid.vertical_active_link_ids((4, 1))
-    expected.shape = (3, 0)
+    expected = np.empty((3, 0), dtype=np.int64)
     assert_array_equal(expected, links)
 
     node_status = np.ones((4, 5), dtype=int)

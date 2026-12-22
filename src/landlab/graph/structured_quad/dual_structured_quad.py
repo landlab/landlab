@@ -47,7 +47,8 @@ class DualStructuredQuadGraph(DualGraph, StructuredQuadGraph):
             np.asarray(node_y_and_x[0], dtype=float),
             np.asarray(node_y_and_x[1], dtype=float),
         )
-        y_of_node.shape = x_of_node.shape = shape
+        y_of_node = y_of_node.reshape(shape, copy=False)
+        x_of_node = x_of_node.reshape(shape, copy=False)
 
         x_of_corner = (
             x_of_node[:-1, :-1]

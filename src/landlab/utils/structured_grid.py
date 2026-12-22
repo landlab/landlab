@@ -381,15 +381,13 @@ def node_coords(shape, *args):
     else:
         assert len(origin) == len(origin)
 
-    node_count_ = np.prod(shape)
-
     row_y = np.arange(shape[0]) * spacing[0] + origin[0]
     col_x = np.arange(shape[1]) * spacing[1] + origin[1]
 
     node_x, node_y = np.meshgrid(col_x, row_y)
 
-    node_x.shape = (node_count_,)
-    node_y.shape = (node_count_,)
+    node_x = node_x.reshape(-1, copy=False)
+    node_y = node_y.reshape(-1, copy=False)
 
     return (node_x, node_y)
 
@@ -406,10 +404,10 @@ def node_at_cell(shape):
     array([4, 7])
     """
     node_ids = np.arange(node_count(shape))
-    node_ids.shape = shape
+    node_ids = node_ids.reshape(shape, copy=False)
 
     cell_node = node_ids[1:-1, 1:-1].copy()
-    cell_node.shape = ((shape[0] - 2) * (shape[1] - 2),)
+    cell_node = cell_node.reshape(-1, copy=False)
 
     return cell_node
 
@@ -417,7 +415,7 @@ def node_at_cell(shape):
 def node_index_at_link_ends(shape):
     """Array of nodes at each end of links."""
     node_ids = np.arange(np.prod(shape))
-    node_ids.shape = shape
+    node_ids = node_ids.reshape(shape, copy=False)
 
     return (node_at_link_tail(node_ids), node_at_link_head(node_ids))
 
@@ -562,15 +560,13 @@ def active_face_index(shape):
 def inlinks(shape):
     """Array of links entering nodes."""
     links = np.vstack((south_links(shape), west_links(shape)))
-    links.shape = (2, node_count(shape))
-    return links
+    return links.reshape(2, node_count(shape), copy=False)
 
 
 def outlinks(shape):
     """Array of links leaving nodes."""
     links = np.vstack((north_links(shape), east_links(shape)))
-    links.shape = (2, node_count(shape))
-    return links
+    return links.reshape(2, node_count(shape), copy=False)
 
 
 def active_inlinks(shape, node_status=None):
@@ -578,8 +574,7 @@ def active_inlinks(shape, node_status=None):
     links = np.vstack(
         (active_south_links(shape, node_status), active_west_links(shape, node_status))
     )
-    links.shape = (2, node_count(shape))
-    return links
+    return links.reshape(2, node_count(shape), copy=False)
 
 
 def active_inlinks2(shape, node_status=None):
@@ -620,8 +615,7 @@ def active_inlinks2(shape, node_status=None):
             active_west_links2(shape, node_status),
         )
     )
-    links.shape = (2, node_count(shape))
-    return links
+    return links.reshape(2, node_count(shape), copy=False)
 
 
 def active_outlinks(shape, node_status=None):
@@ -629,8 +623,7 @@ def active_outlinks(shape, node_status=None):
     links = np.vstack(
         (active_north_links(shape, node_status), active_east_links(shape, node_status))
     )
-    links.shape = (2, node_count(shape))
-    return links
+    return links.reshape(2, node_count(shape), copy=False)
 
 
 def active_outlinks2(shape, node_status=None):
@@ -671,8 +664,7 @@ def active_outlinks2(shape, node_status=None):
             active_east_links2(shape, node_status),
         )
     )
-    links.shape = (2, node_count(shape))
-    return links
+    return links.reshape(2, node_count(shape), copy=False)
 
 
 def vertical_link_ids(shape):
@@ -697,7 +689,7 @@ def vertical_active_link_count(shape, node_status=None):
     """Number of active links oriented vertically."""
     if node_status is not None:
         is_inactive = node_status == 0
-        is_inactive.shape = shape
+        is_inactive = is_inactive.reshape(shape, copy=False)
 
         inactive_outlinks = is_inactive[:-1, 1:-1]
         inactive_inlinks = is_inactive[1:, 1:-1]
@@ -712,7 +704,7 @@ def horizontal_active_link_count(shape, node_status=None):
     """Number of active links oriented horizontally."""
     if node_status is not None:
         is_inactive = node_status == 0
-        is_inactive.shape = shape
+        is_inactive = is_inactive.reshape(shape, copy=False)
 
         inactive_outlinks = is_inactive[1:-1, :-1]
         inactive_inlinks = is_inactive[1:-1, 1:]
@@ -761,7 +753,7 @@ def vertical_inactive_link_mask(shape, node_status):
     # Create a 2D boolean matrix indicating whether NODES are closed boundaries
     # GT thinks this should be False, not 0
     is_closed_node = node_status == 0
-    is_closed_node.shape = shape
+    is_closed_node = is_closed_node.reshape(shape, copy=False)
 
     inactive_outlinks = is_closed_node[:-1, 1:-1]  # middle cols, all but top row
     # middle cols, all but bottom row
@@ -773,7 +765,7 @@ def vertical_inactive_link_mask(shape, node_status):
 def horizontal_inactive_link_mask(shape, node_status):
     """Array mask of horizontal links that are inactive."""
     is_inactive = node_status == 0
-    is_inactive.shape = shape
+    is_inactive = is_inactive.reshape(shape, copy=False)
 
     inactive_outlinks = is_inactive[1:-1, :-1]
     inactive_inlinks = is_inactive[1:-1, 1:]
@@ -794,15 +786,14 @@ def vertical_active_link_ids(shape, node_status=None):
         # return link_ids
     else:
         inactive_links = vertical_inactive_link_mask(shape, node_status)
-        inactive_links.shape = (inactive_links.size,)
+        inactive_links = inactive_links.reshape(-1, copy=False)
         active_link_count_ = inactive_links.size - np.sum(inactive_links)
 
         link_ids = np.empty(inactive_links.size)
         link_ids[inactive_links] = -1
         link_ids[~inactive_links] = np.arange(active_link_count_, dtype=int)
 
-    link_ids.shape = (shape[0] - 1, shape[1] - 2)
-    return link_ids
+    return link_ids.reshape(shape[0] - 1, shape[1] - 2, copy=False)
 
 
 def vertical_active_link_ids2(shape, node_status=None):
@@ -867,7 +858,7 @@ def horizontal_active_link_ids(shape, node_status=None):
     else:
         link_id_offset = vertical_active_link_count(shape, node_status=node_status)
         inactive_links = horizontal_inactive_link_mask(shape, node_status)
-        inactive_links.shape = (inactive_links.size,)
+        inactive_links = inactive_links.reshape(-1, copy=False)
         active_link_count_ = inactive_links.size - np.sum(inactive_links)
 
         link_ids = np.empty(inactive_links.size)
@@ -875,8 +866,7 @@ def horizontal_active_link_ids(shape, node_status=None):
         link_ids[~inactive_links] = np.arange(
             link_id_offset, link_id_offset + active_link_count_, dtype=int
         )
-    link_ids.shape = (shape[0] - 2, shape[1] - 1)
-    return link_ids
+    return link_ids.reshape(shape[0] - 2, shape[1] - 1, copy=False)
 
 
 def horizontal_active_link_ids2(shape, node_status=None):
@@ -938,7 +928,7 @@ def west_links(shape):
            [-1, 14, 15, 16]])
     """
     link_ids = horizontal_link_ids(shape)
-    link_ids.shape = (shape[0], shape[1] - 1)
+    link_ids = link_ids.reshape(shape[0], shape[1] - 1, copy=False)
     return np.hstack((-np.ones((shape[0], 1), dtype=int), link_ids))
 
 
@@ -954,7 +944,7 @@ def north_links(shape):
            [-1, -1, -1, -1]])
     """
     link_ids = vertical_link_ids(shape)
-    link_ids.shape = (shape[0] - 1, shape[1])
+    link_ids = link_ids.reshape(shape[0] - 1, shape[1], copy=False)
     return np.vstack((link_ids, -np.ones((1, shape[1]), dtype=int)))
 
 
@@ -970,7 +960,7 @@ def south_links(shape):
            [10, 11, 12, 13]])
     """
     link_ids = vertical_link_ids(shape)
-    link_ids.shape = (shape[0] - 1, shape[1])
+    link_ids = link_ids.reshape(shape[0] - 1, shape[1], copy=False)
     return np.vstack((-np.ones((1, shape[1]), dtype=int), link_ids))
 
 
@@ -986,7 +976,7 @@ def east_links(shape):
            [14, 15, 16, -1]])
     """
     link_ids = horizontal_link_ids(shape)
-    link_ids.shape = (shape[0], shape[1] - 1)
+    link_ids = link_ids.reshape(shape[0], shape[1] - 1, copy=False)
     return np.hstack((link_ids, -np.ones((shape[0], 1), dtype=int)))
 
 
@@ -995,7 +985,7 @@ def active_north_links(shape, node_status=None):
     active_north_links_ = np.empty(shape, dtype=int)
     with contextlib.suppress(ValueError):
         links = vertical_active_link_ids(shape, node_status=node_status)
-    links.shape = (shape[0] - 1, shape[1] - 2)
+    links = links.reshape(shape[0] - 1, shape[1] - 2, copy=False)
     active_north_links_[:-1, 1:-1] = links
     active_north_links_[:, (0, -1)] = -1
     active_north_links_[-1, :] = -1
@@ -1015,7 +1005,7 @@ def active_north_links2(shape, node_status=None):
     active_north_links_ = np.empty(shape, dtype=int)
     with contextlib.suppress(ValueError):
         links = vertical_active_link_ids2(shape, node_status=node_status)
-    links.shape = (shape[0] - 1, shape[1] - 2)
+    links = links.reshape(shape[0] - 1, shape[1] - 2, copy=False)
     active_north_links_[:-1, 1:-1] = links
     active_north_links_[:, (0, -1)] = -1
     active_north_links_[-1, :] = -1
@@ -1027,7 +1017,7 @@ def active_south_links(shape, node_status=None):
     """Array of active links pointing to the the south."""
     active_south_links_ = np.empty(shape, dtype=int)
     links = vertical_active_link_ids(shape, node_status=node_status)
-    links.shape = (shape[0] - 1, shape[1] - 2)
+    links = links.reshape(shape[0] - 1, shape[1] - 2, copy=False)
     active_south_links_[1:, 1:-1] = links
     active_south_links_[:, (0, -1)] = -1
     active_south_links_[0, :] = -1
@@ -1524,8 +1514,9 @@ def _find_open_boundary_neighbors(neighbors, open_boundary_nodes):
     """Array of booleans that indicate if a neighbor is an open boundary."""
     open_boundary_neighbors = neighbors[:, open_boundary_nodes]
     is_open_boundary_neighbor = np.isin(open_boundary_neighbors, open_boundary_nodes)
-    is_open_boundary_neighbor.shape = (neighbors.shape[0], len(open_boundary_nodes))
-    return is_open_boundary_neighbor
+    return is_open_boundary_neighbor.reshape(
+        neighbors.shape[0], len(open_boundary_nodes), copy=False
+    )
 
 
 def neighbor_node_array(shape, **kwds):
@@ -1739,12 +1730,7 @@ def reshape_array(shape, array, flip_vertically=False, copy=False):
     >>> y[-1, 0]
     -1.0
     """
-    reshaped_array = array.view()
-
-    try:
-        reshaped_array.shape = shape
-    except ValueError:
-        raise
+    reshaped_array = array.reshape(shape, copy=False)
 
     if flip_vertically:
         flipped_array = reshaped_array[::-1, :]
