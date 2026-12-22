@@ -1,0 +1,2 @@
+Removed *numpy* 2.5 deprecation warnings caused by assigning directly
+to an array's `shape` attribute.
