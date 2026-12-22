@@ -29,8 +29,8 @@ def test_subside_point_load():
     x = np.arange(0, 10000, 1000.0)
     y = np.arange(0, 5000, 1000.0)
     x, y = np.meshgrid(x, y)
-    x.shape = (x.size,)
-    y.shape = (y.size,)
+    x = x.reshape(-1)
+    y = y.reshape(-1)
 
     dz_one_load = subside_point_load(load, loc, (x, y), params=params)
 
@@ -88,7 +88,7 @@ def test_point_load_2d_is_symmetric():
         (x.flatten(), y.flatten()),
         params=params,
     )
-    dz.shape = (n, n)
+    dz = dz.reshape(n, n)
 
     assert np.argmax(dz) == np.ravel_multi_index((n_mid, n_mid), (n, n))
     assert dz[n_mid, n_mid] > 0.0

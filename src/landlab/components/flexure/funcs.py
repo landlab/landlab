@@ -112,16 +112,16 @@ def subside_point_load(load, loc, coords, params=None, out=None):
     >>> x = np.arange(0, 10000, 100.0)
     >>> y = np.arange(0, 5000, 100.0)
     >>> x, y = np.meshgrid(x, y)
-    >>> x.shape = (x.size,)
-    >>> y.shape = (y.size,)
+    >>> x = x.reshape(-1)
+    >>> y = y.reshape(-1)
 
     Calculate deflections due to a load applied at position (5000., 2500.).
 
     >>> x = np.arange(0, 10000, 1000.0)
     >>> y = np.arange(0, 5000, 1000.0)
     >>> x, y = np.meshgrid(x, y)
-    >>> x.shape = (x.size,)
-    >>> y.shape = (y.size,)
+    >>> x = x.reshape(-1)
+    >>> y = y.reshape(-1)
     >>> dz = subside_point_load(load, (5000.0, 2500.0), (x, y), params=params)
     >>> print("%.5g" % round(dz.sum(), 9))
     2.6267e-05
