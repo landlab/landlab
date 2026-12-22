@@ -565,21 +565,28 @@ corresponding cells and corners.
 
 ## Importing a DEM
 
-Landlab offers the methods
-{py:func}`landlab.io.esri_ascii.read_esri_ascii <landlab.io.esri_ascii.read_esri_ascii>` and
-{py:func}`landlab.io.netcdf.read_netcdf <landlab.io.netcdf.read_netcdf>` to allow ingestion of
-existing digital elevation models as raster grids.
-
-**read_esri_ascii** allows import of an ARCmap formatted ascii file (.asc or .txt)
-as a grid.
-It returns a tuple, containing the grid and the elevations in Landlab ID order.
-Use the *name* keyword to add the elevation to a field in the imported grid.
+Use {py:func}`landlab.io.esri_ascii.load` to create a raster grid from an ESRI
+ASCII digital elevation model (.asc or .txt). Pass an open text file and a
+field name to load the elevations in node ID order. Omit `name` to read only
+the grid geometry.
 
 ```python
->>> from landlab.io import read_esri_ascii
->>> mg, z = read_esri_ascii("myARCoutput.txt", name="topographic__elevation")
->>> mg.at_node.keys()
-['topographic__elevation']
+from landlab.io import esri_ascii
+
+with open("myARCoutput.txt") as fp:
+    grid = esri_ascii.load(fp, name="topographic__elevation")
+z = grid.at_node["topographic__elevation"]
+```
+
+By default, nodes lie at the centers of the raster pixels. If the header
+specifies `XLLCORNER` and `YLLCORNER`, the first node is half a pixel east
+and north of that corner.
+
+To write a field to an ESRI ASCII file, use {py:func}`landlab.io.esri_ascii.dump`.
+
+```python
+with open("elevation.asc", "w") as fp:
+    esri_ascii.dump(grid, fp, name="topographic__elevation")
 ```
 
 **read_netcdf** allows import of the open source netCDF format for DEMs. Fields will
@@ -595,10 +602,7 @@ After import, you can use {py:func}`landlab.grid.base.ModelGrid.set_nodata_nodes
 <landlab.grid.base.ModelGrid.set_nodata_nodes_to_closed>`
 to handle the boundary conditions in your imported DEM.
 
-Equivalent methods for output are also available for both esri ascii
-({py:func}`landlab.io.esri_ascii.write_esri_ascii <landlab.io.esri_ascii.write_esri_ascii>`)
-and netCDF
-({py:func}`landlab.io.netcdf.write_netcdf <landlab.io.netcdf.write_netcdf>`) formats.
+For netCDF output, use {py:func}`landlab.io.netcdf.write_netcdf`.
 
 (plotting-and-vis)=
 

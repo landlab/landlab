@@ -60,7 +60,7 @@ Written by Jordan Adams, August 2016
 from landlab.components import OverlandFlow, SinkFiller  # SinkFiller is optional
 
 ## Landlab utilities
-from landlab.io import read_esri_ascii  # OR from landlab import RasterModelGrid
+from landlab.io import esri_ascii
 from landlab.plot import imshow_grid  # plotter functions are optional
 
 ## Additional Python packages
@@ -70,7 +70,7 @@ from matplotlib import pyplot as plt  # plotter functions are optional
 
 To run the test case presented here, two components are needed. First is the required `OverlandFlow` component, which will be used to calculate surface water discharge and surface water depth across the model grid. Also presented here is the `SinkFiller` component, which can be used optionally to pre-process the DEM. The `SinkFiller` component is described in more detail in **Step 4** of this Users Manual.
 
-To create a model domain, a Landlab RasterModelGrid instance must be initialized. In this example, the Landlab input/output suite of tools is used to read in a DEM that is formatted as an ESRI ASCII file `read_esri_ascii`). Alternatively, a model domain can be manually created by the user. Both of these methods are described in detail in **Step 2** of this Users Manual.
+The `OverlandFlow` component requires a `RasterModelGrid`. **Step 2** shows how to load a DEM with `esri_ascii.load` or create a grid manually.
 
 Other Landlab utilities used in this example are the plotting library `imshow_grid`, which is a utility that can plot a Landlab grid instance and data field in map view, as described in the **Plotting and visualization** section in this Users Manual.
 
@@ -87,18 +87,18 @@ As previously stated, the algorithm used in the OverlandFlow component was deriv
 
 **Figure** 1: Example of a Landlab RasterModelGrid instance. Each RasterModelGrid is composed of 3 core elements: nodes, which are points in (x, y) space; cells, a polygon with an area around a node; and links, ordered lines which connect neighboring pairs of node that store directionality.
 
-There are two ways to implement a RasterModelGrid that work with Landlab: reading in remotely-sensed data from a DEM with `read_esri_ascii()`, or manually setting a generic structured grid using the RasterModelGrid library. Both of these methods are described in detail below.
-
 #### Reading in a watershed DEM
 
-Landlab can easily interact with DEM data output by ESRI's ArcGIS software. In this example, the DEM 'Square_TestBasin.asc' represents a single watershed. Reading in the data takes two lines of code, outlined here:
+The ESRI ASCII file `Square_TestBasin.asc` represents a single watershed.
+Pass the open file to `esri_ascii.load` and name the elevation field so that
+the components can find it on the grid.
 
 ```python
 watershed_dem = "Square_TestBasin.asc"
-rmg, z = read_esri_ascii(watershed_dem, name="topographic__elevation")
+with open(watershed_dem) as fp:
+    rmg = esri_ascii.load(fp, name="topographic__elevation")
+z = rmg.at_node["topographic__elevation"]
 ```
-
-In this example, the watershed DEM is read in by the `read_esri_ascii()` method, and the elevation data from the DEM is automatically assigned to the Landlab data field `topographic__elevation`, for use by the components.
 
 #### Setting up a generic RasterModelGrid
 

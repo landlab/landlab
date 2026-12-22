@@ -462,8 +462,8 @@ class LinearDiffuser(Component):
                 # Calculate the net deposition/erosion rate at each node
                 mg.calc_flux_div_at_node(sediment_flux, out=self._dqsds)
             else:  # project onto patches
-                slx = mg.zeros("link")
-                sly = mg.zeros("link")
+                slx = mg.zeros(at="link")
+                sly = mg.zeros(at="link")
                 slx[self._hoz] = gradient[self._hoz]
                 sly[self._vert] = gradient[self._vert]
                 patch_dx, patch_dy = mg.calc_grad_at_patch(z)
@@ -477,8 +477,8 @@ class LinearDiffuser(Component):
                 sly[self._hoz] = yvecs_hoz.mean()
                 # now map diffusivities (already on links, but we want
                 # more spatial averaging)
-                Kx = mg.zeros("link")
-                Ky = mg.zeros("link")
+                Kx = mg.zeros(at="link")
+                Ky = mg.zeros(at="link")
                 Kx[self._hoz] = kd_links[self._hoz]
                 Ky[self._vert] = kd_links[self._vert]
                 vert_link_crosslink_K = np.ma.array(

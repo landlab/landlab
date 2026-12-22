@@ -64,7 +64,7 @@ class DrainageDensity(Component):
     >>> from landlab import RasterModelGrid
     >>> from landlab.components import FlowAccumulator, FastscapeEroder
     >>> mg = RasterModelGrid((10, 10))
-    >>> _ = mg.add_zeros("node", "topographic__elevation")
+    >>> _ = mg.add_zeros("topographic__elevation", at="node")
     >>> np.random.seed(50)
     >>> noise = np.random.rand(100)
     >>> mg.at_node["topographic__elevation"] += noise
@@ -107,7 +107,7 @@ class DrainageDensity(Component):
     provided.
 
     >>> mg = RasterModelGrid((10, 10))
-    >>> _ = mg.add_zeros("node", "topographic__elevation")
+    >>> _ = mg.add_zeros("topographic__elevation", at="node")
     >>> np.random.seed(50)
     >>> noise = np.random.rand(100)
     >>> mg.at_node["topographic__elevation"] += noise

@@ -19,7 +19,7 @@ class SoilInfiltrationGreenAmpt(Component):
     >>> from landlab import RasterModelGrid
     >>> from landlab.components import SoilInfiltrationGreenAmpt
     >>> mg = RasterModelGrid((4, 3), xy_spacing=10.0)
-    >>> hydraulic_conductivity = mg.ones("node") * 1.0e-6
+    >>> hydraulic_conductivity = mg.ones(at="node") * 1.0e-6
     >>> hydraulic_conductivity.reshape((4, 3))[0:2, :] *= 10000.0
     >>> h = mg.add_ones("surface_water__depth", at="node")
     >>> h *= 0.01

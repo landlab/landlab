@@ -50,7 +50,7 @@ class Radiation(Component):
     >>> import numpy as np
 
     >>> grid = RasterModelGrid((5, 4), xy_spacing=(0.2, 0.2))
-    >>> z = grid.add_zeros("node", "topographic__elevation")
+    >>> z = grid.add_zeros("topographic__elevation", at="node")
     >>> rad = Radiation(grid)
 
     >>> grid.at_node["topographic__elevation"] = [
