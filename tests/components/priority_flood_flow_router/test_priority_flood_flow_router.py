@@ -17,11 +17,6 @@ from landlab.components.priority_flood_flow_router.cfuncs import _D8_FlowAcc
 from landlab.components.priority_flood_flow_router.cfuncs import _D8_flowDir
 from landlab.grid.nodestatus import NodeStatus
 
-try:
-    PriorityFloodFlowRouter.load_richdem()
-except ModuleNotFoundError:
-    pytestmark = pytest.mark.skip(reason="richdem is not installed")
-
 
 def test_check_fields():
     """Check to make sure the right fields have been created."""

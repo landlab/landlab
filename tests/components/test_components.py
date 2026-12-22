@@ -5,7 +5,6 @@ import pytest
 from landlab import FieldError
 from landlab import RasterModelGrid
 from landlab.components import COMPONENTS
-from landlab.components import PriorityFloodFlowRouter
 
 _VALID_LOCS = {"grid", "node", "link", "patch", "corner", "face", "cell"}
 
@@ -30,12 +29,6 @@ _EXCLUDE_COMPONENTS = {
     "SedimentPulserAtLinks",
     "ConcentrationTrackerForSpace",
 }
-
-
-try:
-    PriorityFloodFlowRouter.load_richdem()
-except ModuleNotFoundError:
-    _EXCLUDE_COMPONENTS.add("PriorityFloodFlowRouter")
 
 
 @pytest.mark.parametrize("Comp", COMPONENTS)

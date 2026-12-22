@@ -43,7 +43,7 @@ dependencies = [
   "matplotlib",
   "netcdf4",
   "numpy >=2.1.0",
-  "py-richdem",
+  "py-richdem>=2.2.0rc4",
   "pyyaml",
   "pyshp != 2.3.0",
   "requireit>=0.11.0",
@@ -122,7 +122,6 @@ doctest_optionflags = [
 ]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "richdem: marks tests that use richdem (deselect with '-m \"not richdem\"')",
     "notebook: marks tests as notebook (deselect with '-m \"not notebook\"')"
 ]
 
