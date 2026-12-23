@@ -1,2 +1,2 @@
-Fixed `SpaceLargeScaleEroder` to set `sediment__outflux` to zero at nodes
+Fixed `SpaceLargeScaleEroder` to set `sediment__outflux` to zero at core nodes
 without discharge instead of keeping the values from a previous step.

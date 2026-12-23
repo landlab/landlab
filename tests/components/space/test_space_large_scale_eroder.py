@@ -1495,3 +1495,23 @@ def test_outflux_is_zero_without_discharge(dry_nodes):
     assert np.all(outflux[grid.core_nodes][is_dry] == 0.0)
     assert np.all(outflux[grid.core_nodes][~is_dry] > 0.0)
     assert grid.at_node["sediment__outflux"] is outflux
+
+
+def test_outflux_at_boundary_nodes_is_kept():
+    """Check that outflux set by other code at boundary nodes is not changed."""
+    grid = RasterModelGrid((4, 5), xy_spacing=100.0)
+    grid.set_closed_boundaries_at_grid_edges(True, True, True, False)
+    soil = grid.add_full("soil__depth", 0.5, at="node")
+    bedrock = grid.add_field("bedrock__elevation", 0.01 * grid.y_of_node, at="node")
+    grid.add_field("topographic__elevation", bedrock + soil, at="node")
+
+    fa = FlowAccumulator(grid, flow_director="D4")
+    sp = SpaceLargeScaleEroder(grid, K_sed=0.01, K_br=0.001)
+    outflux = grid.at_node["sediment__outflux"]
+    outflux[grid.boundary_nodes] = 42.0
+
+    fa.run_one_step()
+    sp.run_one_step(dt=1.0)
+
+    assert np.all(outflux[grid.boundary_nodes] == 42.0)
+    assert np.sum(grid.at_node["sediment__influx"][grid.boundary_nodes]) > 0.0
