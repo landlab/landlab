@@ -407,6 +407,27 @@ def print_scheduled_transitions(self):
         print(self.transition_info_as_string(trn_event))
 
 
+def test_update_component_data_schedules_from_current_time():
+    grid = RasterModelGrid((3, 5))
+    ca = RasterCTS(
+        grid,
+        {0: "zero", 1: "one"},
+        [
+            Transition((0, 0, 0), (0, 1, 0), 1.0e-9),
+            Transition((0, 1, 0), (1, 1, 0), 1.0),
+        ],
+        np.zeros(15, dtype=int),
+    )
+    ca.run(2.0)
+    assert ca.current_time == 2.0
+
+    np.random.seed(0)
+    ca.update_component_data(np.arange(15) % 2)
+
+    assert np.all(ca.next_update[grid.active_links] > 2.0)
+    assert all(event[0] > 2.0 for event in ca.priority_queue._queue)
+
+
 if __name__ == "__main__":
     test_transition()
     test_raster_cts()
