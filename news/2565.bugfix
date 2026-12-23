@@ -1,0 +1,3 @@
+Fixed stale grid-field references in `LakeMapperBarnes`.
+Modified `SinkFillerBarnes` to measure fill depths from the elevations
+immediately before each run.

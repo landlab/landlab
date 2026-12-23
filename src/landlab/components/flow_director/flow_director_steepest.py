@@ -12,9 +12,12 @@ use FlowDirectorD8.
 import numpy as np
 
 from landlab import NodeStatus
-from landlab import VoronoiDelaunayGrid
 from landlab.components.flow_director import flow_direction_DN
 from landlab.components.flow_director.flow_director_to_one import _FlowDirectorToOne
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
+from landlab.components.flow_director.routing_method import RoutingMethod
+from landlab.grid.raster import RasterModelGrid
+from landlab.grid.voronoi import VoronoiDelaunayGrid
 
 
 class FlowDirectorSteepest(_FlowDirectorToOne):
@@ -330,12 +333,14 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
             The surface to direct flow across, default is field at node:
             topographic__elevation,.
         """
-        self._method = "D4"
-        super().__init__(grid, surface)
-        self._is_Voroni = isinstance(self._grid, VoronoiDelaunayGrid)
+        if isinstance(grid, RasterModelGrid):
+            self._routing_method = RasterRoutingMethod.D4
+        else:
+            self._routing_method = RoutingMethod.STEEPEST
 
-        # get 'flow__link_direction' field
-        self._flow_link_direction = grid.at_link["flow__link_direction"]
+        super().__init__(grid, surface)
+
+        self._is_Voroni = isinstance(self._grid, VoronoiDelaunayGrid)
 
         self.updated_boundary_conditions()
 
@@ -376,13 +381,12 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
         is stored in the grid at:
         grid['node']['flow__receiver_node']
         """
+        surface = self.surface_values
+
         self._check_updated_bc()
 
-        # update the surface, if it was provided as a model grid field.
-        self._changed_surface()
-
         # step 1. Calculate link slopes at active links only.
-        all_grads = -self._grid.calc_grad_at_link(self._surface_values)
+        all_grads = -self.grid.calc_grad_at_link(surface)
         link_slope = all_grads[self._grid.active_links]
 
         # Step 2. Find and save base level nodes.
@@ -395,7 +399,7 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
 
         # Calculate flow directions
         receiver, steepest_slope, sink, recvr_link = flow_direction_DN.flow_directions(
-            self._surface_values,
+            surface,
             self._active_links,
             self._activelink_tail,
             self._activelink_head,
@@ -425,13 +429,13 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
         It works when DepressionFinderAndRouter is run.
         """
         # start by re-setting all links to zero.
-        self._flow_link_direction[:] = 0
+        self.flow_link_direction[:] = 0
 
         # identify where flow is active on links
-        is_active_flow_link = self._links_to_receiver != self._grid.BAD_INDEX
+        is_active_flow_link = self.links_to_receiver != self._grid.BAD_INDEX
 
         # make an array that says which link ID is active
-        active_flow_links = self._links_to_receiver[is_active_flow_link]
+        active_flow_links = self.links_to_receiver[is_active_flow_link]
 
         # for each of those links, the position is the upstream node
         upstream_node_of_active_flow_link = np.where(is_active_flow_link)[0]
@@ -440,12 +444,12 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
         head_node_at_active_flow_link = self._grid.node_at_link_head[active_flow_links]
 
         # if head node is upstream node = -1, else 1
-        self._flow_link_direction[
+        self.flow_link_direction[
             active_flow_links[
                 head_node_at_active_flow_link == upstream_node_of_active_flow_link
             ]
         ] = -1
-        self._flow_link_direction[
+        self.flow_link_direction[
             active_flow_links[
                 head_node_at_active_flow_link != upstream_node_of_active_flow_link
             ]
@@ -594,9 +598,7 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
                [ 0,  0,  0,  0],
                [ 0,  0,  0,  0]], dtype=int8)
         """
-        flow_link_direction_at_node = self._flow_link_direction[
-            self._grid.links_at_node
-        ]
+        flow_link_direction_at_node = self.flow_link_direction[self.grid.links_at_node]
         flow_to_bad = self._grid.links_at_node == self._grid.BAD_INDEX
         flow_link_direction_at_node[flow_to_bad] = 0
 
@@ -679,7 +681,7 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
         >>> fd.flow_link_direction
         array([ 0,  0,  0, -1,  0,  0,  0,  0,  0,  0,  0,  0], dtype=int8)
         """
-        return self._flow_link_direction
+        return self.grid.at_link["flow__link_direction"]
 
     def upstream_node_at_link(self):
         """At-link array of the upstream node based on flow direction.
@@ -703,11 +705,11 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
         array([-1, -1, -1,  4, -1, -1, -1, -1, -1, -1, -1, -1])
         """
         out = -1 * self._grid.ones(at="link", dtype=int)
-        out[self._flow_link_direction == 1] = self._grid.node_at_link_tail[
-            self._flow_link_direction == 1
+        out[self.flow_link_direction == 1] = self.grid.node_at_link_tail[
+            self.flow_link_direction == 1
         ]
-        out[self._flow_link_direction == -1] = self._grid.node_at_link_head[
-            self._flow_link_direction == -1
+        out[self.flow_link_direction == -1] = self.grid.node_at_link_head[
+            self.flow_link_direction == -1
         ]
         return out
 
@@ -733,11 +735,11 @@ class FlowDirectorSteepest(_FlowDirectorToOne):
         array([-1, -1, -1,  1, -1, -1, -1, -1, -1, -1, -1, -1])
         """
         out = -1 * self._grid.ones(at="link", dtype=int)
-        out[self._flow_link_direction == 1] = self._grid.node_at_link_head[
-            self._flow_link_direction == 1
+        out[self.flow_link_direction == 1] = self.grid.node_at_link_head[
+            self.flow_link_direction == 1
         ]
-        out[self._flow_link_direction == -1] = self._grid.node_at_link_tail[
-            self._flow_link_direction == -1
+        out[self.flow_link_direction == -1] = self.grid.node_at_link_tail[
+            self.flow_link_direction == -1
         ]
         return out
 

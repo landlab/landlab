@@ -414,8 +414,8 @@ def lazy_loads(
     >>> contents = '''
     ... NROWS 3
     ... NCOLS 4
-    ... XLLCORNER -3.0
-    ... YLLCORNER 3.0
+    ... XLLCORNER -4.0
+    ... YLLCORNER 2.0
     ... CELLSIZE 2.0
     ... NODATA_VALUE -9999
     ... 1 2 3 4

@@ -12,6 +12,7 @@ import numpy
 from landlab import NodeStatus
 from landlab.components.flow_director import flow_direction_dinf
 from landlab.components.flow_director.flow_director_to_many import _FlowDirectorToMany
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
 
 
 class FlowDirectorDINF(_FlowDirectorToMany):
@@ -266,6 +267,8 @@ class FlowDirectorDINF(_FlowDirectorToMany):
         },
     }
 
+    _routing_method = RasterRoutingMethod.DINF
+
     def __init__(self, grid, surface="topographic__elevation"):
         """
         Parameters
@@ -280,7 +283,6 @@ class FlowDirectorDINF(_FlowDirectorToMany):
             'square_root_of_slope'.
         """
 
-        self._method = "DINF"
         self._max_receivers = 2
         super().__init__(grid, surface)
         try:
@@ -291,7 +293,7 @@ class FlowDirectorDINF(_FlowDirectorToMany):
             self._is_Voroni = False
         if self._is_Voroni:
             raise NotImplementedError(
-                "FlowDirectorDINF is not implemented" " for irregular grids."
+                "FlowDirectorDINF is not implemented for irregular grids."
             )
 
         self.updated_boundary_conditions()
@@ -332,6 +334,8 @@ class FlowDirectorDINF(_FlowDirectorToMany):
         is stored in the grid at:
         grid['node']['flow__receiver_nodes']
         """
+        surface = self.surface_values
+
         self._check_updated_bc()
 
         # Step 1. Find and save base level nodes.
@@ -353,7 +357,7 @@ class FlowDirectorDINF(_FlowDirectorToMany):
             receiver_links,
             steepest_link,
         ) = flow_direction_dinf.flow_directions_dinf(
-            self._grid, self._surface_values, baselevel_nodes=baselevel_nodes
+            self.grid, surface, baselevel_nodes=baselevel_nodes
         )
 
         # Save the four outputs of this component.

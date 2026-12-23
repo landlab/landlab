@@ -160,21 +160,20 @@ z = mg.node_y * 0.01  # a flat surface dipping shallowly south
 # add a little noise to the surface:
 z += np.random.rand(100.0) / 10000.0
 # create the field:
-mg.add_field("node", "topographic__elevation", z, units="m")
+mg.add_field("topographic__elevation", z, at="node", units="m")
 ```
 
-Alternatively, we can use the specialized Landlab function
-{py:func}`read_esri_ascii <landlab.io.esri_ascii.read_esri_ascii>`
-to import an ascii raster that can be output from ARC. Note this function both
-creates the grid for you and loads the data as a field if you provide `name`.
-If not, you'll have to load the data output (*z*, below) manually
+Alternatively, use {py:func}`landlab.io.esri_ascii.load` to create a grid from
+an ESRI ASCII raster. Supply a field name to load the elevations at the nodes.
+Without a name, the function reads only the grid geometry.
 
-> ```python
-> from landlab.io import read_esri_ascii
->
-> mg, z = read_esri_ascii("my_ARC_output.asc", name="topographic__elevation")
-> np.all(mg.at_node["topographic__elevation"] == z)
-> ```
+```python
+from landlab.io import esri_ascii
+
+with open("my_ARC_output.asc") as fp:
+    mg = esri_ascii.load(fp, name="topographic__elevation")
+z = mg.at_node["topographic__elevation"]
+```
 
 Note that if you don't want to use any Landlab components, you can continue to
 work with data as "free floating" NumPy arrays, and can ignore the fields (e.g.,

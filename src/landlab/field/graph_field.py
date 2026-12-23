@@ -432,9 +432,9 @@ class GraphFields:
 
     Create some new value arrays for each of the data fields.
 
-    >>> fields.ones("node")
+    >>> fields.ones(at="node")
     array([1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.])
-    >>> fields.zeros("cell")
+    >>> fields.zeros(at="cell")
     array([0., 0.])
 
     Create new value arrays and add them to the data fields. Because the data
@@ -654,9 +654,9 @@ class GraphFields:
         >>> fields = GraphFields()
         >>> fields.new_field_location("node", 12)
         >>> _ = fields.add_ones("topographic__elevation", at="node")
-        >>> fields.has_field("node", "topographic__elevation")
+        >>> fields.has_field("topographic__elevation", at="node")
         True
-        >>> fields.has_field("cell", "topographic__elevation")
+        >>> fields.has_field("topographic__elevation", at="cell")
         False
 
         :meta landlab: info-field
@@ -949,7 +949,7 @@ class GraphFields:
         >>> from landlab.field import GraphFields
         >>> field = GraphFields()
         >>> field.new_field_location("node", 4)
-        >>> field.empty("node")  # doctest: +SKIP
+        >>> field.empty(at="node")  # doctest: +SKIP
         array([  2.31584178e+077,  -2.68156175e+154,   9.88131292e-324,
         ... 2.78134232e-309]) # Uninitialized memory
 
@@ -1001,9 +1001,9 @@ class GraphFields:
         >>> from landlab.field import GraphFields
         >>> field = GraphFields()
         >>> field.new_field_location("node", 4)
-        >>> field.ones("node")
+        >>> field.ones(at="node")
         array([1., 1., 1., 1.])
-        >>> field.ones("node", dtype=int)
+        >>> field.ones(at="node", dtype=int)
         array([1, 1, 1, 1])
 
         Note that a new field is *not* added to the collection of fields.
@@ -1041,7 +1041,7 @@ class GraphFields:
         >>> from landlab.field import GraphFields
         >>> field = GraphFields()
         >>> field.new_field_location("node", 4)
-        >>> field.zeros("node")
+        >>> field.zeros(at="node")
         array([0., 0., 0., 0.])
 
         Note that a new field is *not* added to the collection of fields.

@@ -15,6 +15,7 @@ from landlab import NodeStatus
 from landlab import VoronoiDelaunayGrid
 from landlab.components.flow_director import flow_direction_mfd
 from landlab.components.flow_director.flow_director_to_many import _FlowDirectorToMany
+from landlab.components.flow_director.routing_method import RoutingMethod
 
 
 class FlowDirectorMFD(_FlowDirectorToMany):
@@ -354,6 +355,8 @@ class FlowDirectorMFD(_FlowDirectorToMany):
         },
     }
 
+    _routing_method = RoutingMethod.MFD
+
     def __init__(self, grid, surface="topographic__elevation", **kwargs):
         """
         Parameters
@@ -370,8 +373,6 @@ class FlowDirectorMFD(_FlowDirectorToMany):
         # unpack kwargs:
         partition_method = kwargs.get("partition_method", "slope")
         diagonals = kwargs.get("diagonals", False)
-
-        self._method = "MFD"
 
         self._is_Voroni = isinstance(grid, VoronoiDelaunayGrid)
         if self._is_Voroni:
@@ -426,6 +427,8 @@ class FlowDirectorMFD(_FlowDirectorToMany):
         is stored in the grid at:
         grid['node']['flow__receiver_nodes']
         """
+        surface = self.surface_values
+
         self._check_updated_bc()
 
         # step 1. Required inumpyuts for flow_directions_MFD
@@ -439,7 +442,7 @@ class FlowDirectorMFD(_FlowDirectorToMany):
             active_link_dir_at_node = self._grid.active_link_dirs_at_node
 
             # this needs to be the gradient
-            link_slope = self._grid.calc_grad_at_link(self._surface_values)
+            link_slope = self.grid.calc_grad_at_link(surface)
 
         # Option with diagonals.
         else:
@@ -457,7 +460,7 @@ class FlowDirectorMFD(_FlowDirectorToMany):
                     self._grid.active_diagonal_dirs_at_node,
                 )
             )
-            link_slope = self._grid.calc_grad_at_d8(self._surface_values)
+            link_slope = self.grid.calc_grad_at_d8(surface)
             links_at_node = self._grid.d8s_at_node
 
         # Step 2. Find and save base level nodes.
@@ -479,7 +482,7 @@ class FlowDirectorMFD(_FlowDirectorToMany):
             receiver_links,
             steepest_link,
         ) = flow_direction_mfd.flow_directions_mfd(
-            self._surface_values,
+            surface,
             neighbors_at_node,
             links_at_node,
             active_link_dir_at_node,

@@ -332,7 +332,7 @@ class TransportLengthHillslopeDiffuser(Component):
         s = elev_dif[np.where(self._grid.at_node["flow__sink_flag"] == 0)]
         if np.any(s < -1) is True:
             raise ValueError(
-                "The component is unstable" " for such a large timestep " "on this grid"
+                "The component is unstable for such a large timestep on this grid"
             )
         else:
             pass

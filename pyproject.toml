@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "landlab"
-version = "2.11.1.dev0"
+version = "2.12.1.dev0"
 description = "Open-source Python package for numerical modeling of Earth surface dynamics."
 authors = [
   {email = "mcflugen@gmail.com"},
@@ -42,8 +42,8 @@ dependencies = [
   "bmipy",
   "matplotlib",
   "netcdf4",
-  "numpy >=1.20",
-  "py-richdem",
+  "numpy >=2.1.0",
+  "py-richdem>=2.2.0rc4",
   "pyyaml",
   "pyshp != 2.3.0",
   "requireit>=0.11.0",
@@ -122,7 +122,6 @@ doctest_optionflags = [
 ]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "richdem: marks tests that use richdem (deselect with '-m \"not richdem\"')",
     "notebook: marks tests as notebook (deselect with '-m \"not notebook\"')"
 ]
 
@@ -135,8 +134,8 @@ profile = "black"
 ignore = [".nox", "build"]
 
 [tool.cibuildwheel]
-build = ["cp311-*", "cp312-*", "cp313-*", "cp314-*", "cp315-*"]
-skip = ["*-win32", "*-manylinux_i686*", "*-musllinux_i686*"]
+build = ["cp312-*", "cp313-*", "cp314-*", "cp315-*"]
+skip = ["*-win32", "*-manylinux_i686*", "*-musllinux*"]
 test-skip = ["cp315-win_amd64"]
 environment = """
 MACOSX_DEPLOYMENT_TARGET=11.0

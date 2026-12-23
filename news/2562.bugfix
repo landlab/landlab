@@ -1,0 +1,3 @@
+Fixed stale grid-field references in flow routing. Flow directors,
+accumulators, and `DepressionFinderAndRouter` now use the current
+grid fields when fields are replaced between steps.

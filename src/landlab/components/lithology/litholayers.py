@@ -118,7 +118,7 @@ class LithoLayers(Lithology):
         >>> from landlab import RasterModelGrid
         >>> from landlab.components import LithoLayers
         >>> mg = RasterModelGrid((3, 3))
-        >>> z = mg.add_zeros("node", "topographic__elevation")
+        >>> z = mg.add_zeros("topographic__elevation", at="node")
 
         Create a LithoLayers with flatlying layers that altrnate between
         layers of type 1 and type 2 rock.

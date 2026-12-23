@@ -7,9 +7,11 @@ the surface over which flow will be routed to the component, and sets up
 part of the boundary condition testing.
 """
 
+import numpy as np
+
 from landlab import Component
-from landlab import RasterModelGrid  # for type tests
-from landlab.utils.return_array import return_array_at_node
+from landlab.core.component_utils import resolve_field
+from landlab.core.component_utils import validate_field
 
 
 class _FlowDirector(Component):
@@ -77,6 +79,9 @@ class _FlowDirector(Component):
         }
     }
 
+    # Subclasses must set this on the class or during initialization.
+    _routing_method: str
+
     def __init__(self, grid, surface):
         """Initialize the _FlowDirector class."""
         # We keep a local reference to the grid
@@ -84,30 +89,33 @@ class _FlowDirector(Component):
 
         self._bc_set_code = self._grid.bc_set_code
 
-        # set up the grid type testing
-        self._is_raster = isinstance(self._grid, RasterModelGrid)
-        if not self._is_raster:
-            self._method = None
-
-        # save elevations as class properties.
-        self._surface = surface
-        self._surface_values = return_array_at_node(grid, surface)
+        if not isinstance(surface, str):
+            surface = np.reshape(surface, -1).squeeze()
+        self._surface = validate_field(surface, grid=grid, at="node")
 
         grid.add_zeros("flow__sink_flag", at="node", dtype=bool, clobber=True)
 
     @property
+    def routing_method(self) -> str:
+        """The routing scheme used to direct flow.
+
+        Steepest-descent routing through adjacent nodes is identified
+        by ``"D4"`` on raster grids and ``"STEEPEST"`` on non-raster grids.
+        Other supported schemes are ``"D8"`` (steepest descent including
+        raster diagonals), ``"MFD"`` (multiple flow direction), and
+        ``"DINF"`` (D-infinity).
+
+        Returns
+        -------
+        str
+            The routing scheme identifier.
+        """
+        return self._routing_method
+
+    @property
     def surface_values(self):
         """Values of the surface over which flow is directed."""
-        return self._surface_values
-
-    def _changed_surface(self):
-        """Check if the surface values have changed.
-
-        If the surface values are stored as a field, it is important to
-        check if they have changed since the component was instantiated.
-        """
-        if isinstance(self._surface, str):
-            self._surface_values = return_array_at_node(self._grid, self._surface)
+        return resolve_field(self._surface, grid=self.grid, at="node")
 
     def _check_updated_bc(self):
         # step 0. Check and update BCs

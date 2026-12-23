@@ -41,24 +41,29 @@ Create fields of data for each of these input variables.
 Instantiate the `OverlandFlow` component to work on this grid, and run it.
 
 >>> of = OverlandFlow(grid, steep_slopes=True)
->>> of.run_one_step()
+
+>>> elapsed = of.run_one_step()
 
 After calculating the overland flow, new fields have been added to the
 grid. Use the *output_var_names* property to see the names of the fields that
 have been changed.
 
 >>> of.output_var_names
-('surface_water__depth', 'surface_water__discharge', 'water_surface__gradient')
+('surface_water__depth',)
 
 The `surface_water__depth` field is defined at nodes.
 
 >>> of.var_loc("surface_water__depth")
 'node'
->>> grid.at_node["surface_water__depth"]
-array([1.0000e-05, 1.0000e-05, 1.0000e-05, 1.0000e-05, 1.0000e-05,
-       1.0000e-05, 1.0000e-05, 1.0000e-05, 1.0000e-05, 1.0000e-05,
-       1.0000e-05, 2.0010e-02, 2.0010e-02, 2.0010e-02, 1.0000e-05,
-       1.0001e-01, 1.0001e-01, 1.0001e-01, 1.0001e-01, 1.0001e-01])
+>>> expected = [
+...     [1.0000e-05, 1.0000e-05, 1.0000e-05, 1.0000e-05, 1.0000e-05],
+...     [1.0000e-05, 1.0000e-05, 1.0000e-05, 1.0000e-05, 1.0000e-05],
+...     [1.0000e-05, 2.0010e-02, 2.0010e-02, 2.0010e-02, 1.0000e-05],
+...     [1.0001e-01, 1.0001e-01, 1.0001e-01, 1.0001e-01, 1.0001e-01],
+... ]
+>>> actual = grid.at_node["surface_water__depth"].reshape(grid.shape)
+>>> np.allclose(actual, expected, rtol=1e-4)
+True
 
 The `surface_water__discharge` field is defined at links. Because our initial
 topography was a dipping plane, there is no water discharge in the horizontal

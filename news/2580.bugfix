@@ -1,0 +1,2 @@
+Removed *richdem* deprecation warnings by updating the
+`PriorityFloodFlowRouter` component to use the public *py-richdem* API.

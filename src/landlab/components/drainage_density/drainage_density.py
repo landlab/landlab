@@ -64,7 +64,7 @@ class DrainageDensity(Component):
     >>> from landlab import RasterModelGrid
     >>> from landlab.components import FlowAccumulator, FastscapeEroder
     >>> mg = RasterModelGrid((10, 10))
-    >>> _ = mg.add_zeros("node", "topographic__elevation")
+    >>> _ = mg.add_zeros("topographic__elevation", at="node")
     >>> np.random.seed(50)
     >>> noise = np.random.rand(100)
     >>> mg.at_node["topographic__elevation"] += noise
@@ -107,7 +107,7 @@ class DrainageDensity(Component):
     provided.
 
     >>> mg = RasterModelGrid((10, 10))
-    >>> _ = mg.add_zeros("node", "topographic__elevation")
+    >>> _ = mg.add_zeros("topographic__elevation", at="node")
     >>> np.random.seed(50)
     >>> noise = np.random.rand(100)
     >>> mg.at_node["topographic__elevation"] += noise
@@ -288,43 +288,51 @@ class DrainageDensity(Component):
                     "Channel mask and area "
                     "coefficient supplied. Defaulting "
                     "to channel mask, ignoring area "
-                    "coefficient."
+                    "coefficient.",
+                    stacklevel=2,
                 )
             if slope_coefficient is not None:
                 warn(
                     "Channel mask and slope "
                     "coefficient supplied. Defaulting "
                     "to channel mask, ignoring slope "
-                    "coefficient."
+                    "coefficient.",
+                    stacklevel=2,
                 )
             if area_exponent is not None:
                 warn(
                     "Channel mask and area "
                     "exponent supplied. Defaulting "
                     "to channel mask, ignoring area "
-                    "exponent."
+                    "exponent.",
+                    stacklevel=2,
                 )
             if slope_exponent is not None:
                 warn(
                     "Channel mask and slope "
                     "exponent supplied. Defaulting "
                     "to channel mask, ignoring slope "
-                    "exponent."
+                    "exponent.",
+                    stacklevel=2,
                 )
             if channelization_threshold is not None:
                 warn(
                     "Channel mask and channelization "
                     "threshold supplied. Defaulting "
                     "to channel mask, ignoring "
-                    "threshold."
+                    "threshold.",
+                    stacklevel=2,
                 )
             if grid.number_of_nodes != len(channel__mask):
                 raise ValueError(
-                    "Length of channel mask is not equal to " "number of grid nodes"
+                    "Length of channel mask is not equal to number of grid nodes"
                 )
 
             if "channel__mask" in grid.at_node:
-                warn("Existing channel__mask grid field was overwritten.")
+                warn(
+                    "Existing channel__mask grid field was overwritten.",
+                    stacklevel=2,
+                )
 
             if channel__mask.dtype.type is not np.uint8:
                 raise ValueError("mask must by np.uint8")

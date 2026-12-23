@@ -7,6 +7,10 @@
 
 
 import numpy as np
+from requireit import require_one_of
+
+from landlab.components.flow_director.routing_method import RasterRoutingMethod
+from landlab.components.flow_director.routing_method import RoutingMethod
 
 from ...core.model_component import Component
 from ...core.utils import as_id_array
@@ -224,11 +228,13 @@ class DepressionFinderAndRouter(Component):
         self._user_supplied_pits = pits
         self._reroute_flow = reroute_flow
 
-        if routing != "D8":
-            assert routing == "D4"
-        self._routing = routing
+        routing = require_one_of(routing, allowed={"D4", "D8"}, name="routing")
+        if isinstance(grid, RasterModelGrid):
+            self._routing_method = RasterRoutingMethod(routing)
+        else:
+            self._routing_method = RoutingMethod.STEEPEST
 
-        if isinstance(grid, RasterModelGrid) and (routing == "D8"):
+        if isinstance(grid, RasterModelGrid) and (self._routing_method == "D8"):
             self._D8 = True
             self._num_nbrs = 8
             self._diag_link_length = np.sqrt(grid.dx**2 + grid.dy**2)
@@ -252,20 +258,18 @@ class DepressionFinderAndRouter(Component):
                 "please open a GitHub Issue/"
             )
 
-        # Make sure the grid includes elevation data.
-        self._elev = self._grid.at_node["topographic__elevation"]
-
         # Create output variables.
         #
         # Note that we initialize depression
         # outlet ID to self._grid.BAD_INDEX (which is a major clue!)
-        self._depression_depth = self._grid.add_zeros(
-            "depression__depth", at="node", clobber=True
+        self.grid.add_zeros("depression__depth", at="node", clobber=True)
+        self.grid.add_full(
+            "depression__outlet_node",
+            self.grid.BAD_INDEX,
+            at="node",
+            dtype=int,
+            clobber=True,
         )
-        self._depression_outlet_map = self._grid.add_zeros(
-            "depression__outlet_node", at="node", dtype=int, clobber=True
-        )
-        self._depression_outlet_map += self._grid.BAD_INDEX
 
         # Later on, we'll need a number that's guaranteed to be larger than the
         # highest elevation in the grid.
@@ -276,14 +280,16 @@ class DepressionFinderAndRouter(Component):
         self._lake_outlets = []  # a list of each unique lake outlet
         # ^note this is nlakes-long
 
-        self._is_pit = self._grid.add_ones(
-            "is_pit", at="node", dtype=bool, clobber=True
-        )
-        self._flood_status = self._grid.add_zeros(
-            "flood_status_code", at="node", dtype=int, clobber=True
-        )
+        self.grid.add_ones("is_pit", at="node", dtype=bool, clobber=True)
+        self.grid.add_zeros("flood_status_code", at="node", dtype=int, clobber=True)
+
         self._lake_map = np.empty(self._grid.number_of_nodes, dtype=int)
         self._lake_map.fill(self._grid.BAD_INDEX)
+
+    @property
+    def routing_method(self) -> RoutingMethod | RasterRoutingMethod:
+        """The routing method."""
+        return self._routing_method
 
     def updated_boundary_conditions(self):
         """Call this if boundary conditions on the grid are updated after the
@@ -310,7 +316,7 @@ class DepressionFinderAndRouter(Component):
             self._link_lengths[1] = dy
             self._link_lengths[3] = dy
             self._link_lengths[4:].fill(np.sqrt(dx * dx + dy * dy))
-        elif isinstance(self._grid, RasterModelGrid) and (self._routing == "D4"):
+        elif isinstance(self._grid, RasterModelGrid) and (self._routing_method == "D4"):
             self._link_lengths = np.empty(4, dtype=float)
             self._link_lengths[0] = dx
             self._link_lengths[2] = dx
@@ -322,7 +328,7 @@ class DepressionFinderAndRouter(Component):
     @property
     def is_pit(self):
         """At node array indicating whether the node is a pit or not."""
-        return self._is_pit
+        return self.grid.at_node["is_pit"]
 
     @property
     def number_of_pits(self):
@@ -338,26 +344,26 @@ class DepressionFinderAndRouter(Component):
     def flood_status(self):
         """Map of flood status (_PIT, _CURRENT_LAKE, _UNFLOODED, or
         _FLOODED)."""
-        return self._flood_status
+        return self.grid.at_node["flood_status_code"]
 
     @property
     def receivers(self):
         """At node array indicating which node receives flow."""
-        return self._receivers
+        return self.grid.at_node["flow__receiver_node"]
 
     @receivers.setter
     def receivers(self, receivers):
-        self._receivers = receivers
+        self.grid.at_node["flow__receiver_node"][:] = receivers
 
     @property
     def depression_depth(self):
         """At node array of depression depths."""
-        return self._depression_depth
+        return self.grid.at_node["depression__depth"]
 
     @property
     def depression_outlet_map(self):
         """At node array indicating the node-id of the depression outlet."""
-        return self._depression_outlet_map
+        return self.grid.at_node["depression__outlet_node"]
 
     def _find_pits(self):
         """Locate local depressions ("pits") in a gridded elevation field.
@@ -366,7 +372,7 @@ class DepressionFinderAndRouter(Component):
         -----
         **Uses**:
 
-        * ``self._elev``
+        * ``elevation``
         * ``self._grid``
 
         **Creates**:
@@ -389,10 +395,13 @@ class DepressionFinderAndRouter(Component):
         elevations. If one is an open boundary, then the other must be a core
         node, and we declare the latter not to be a pit (via rule 2 above).
         """
+        elevation = self.grid.at_node["topographic__elevation"]
+        is_pit = self.grid.at_node["is_pit"]
+
         # Create the is_pit array, with all core nodes initialized to True and
         # all boundary nodes initialized to False.
-        self._is_pit.fill(True)
-        self._is_pit[self._grid.boundary_nodes] = False
+        is_pit.fill(True)
+        is_pit[self.grid.boundary_nodes] = False
 
         # Loop over all active links: if one of a link's two nodes is higher
         # than the other, the higher one is not a pit. Also, if they have
@@ -403,12 +412,10 @@ class DepressionFinderAndRouter(Component):
 
         # These two lines assign the False flag to any node that is higher
         # than its partner on the other end of its link
-        self._is_pit[h_orth[np.where(self._elev[h_orth] > self._elev[t_orth])[0]]] = (
-            False
-        )
-        self._is_pit[t_orth[np.where(self._elev[t_orth] > self._elev[h_orth])[0]]] = (
-            False
-        )
+        head_is_higher = elevation[h_orth] > elevation[t_orth]
+        tail_is_higher = elevation[t_orth] > elevation[h_orth]
+        is_pit[h_orth[head_is_higher]] = False
+        is_pit[t_orth[tail_is_higher]] = False
 
         # If we have a raster grid, handle the diagonal active links too
         # (At the moment, their data structure is a bit different)
@@ -416,25 +423,25 @@ class DepressionFinderAndRouter(Component):
         # DEJH doesn't understand why this can't be vectorized as above...
         if self._D8:
             for h, t in self._grid.nodes_at_diagonal[self._grid.active_diagonals]:
-                if self._elev[h] > self._elev[t]:
-                    self._is_pit[h] = False
-                elif self._elev[t] > self._elev[h]:
-                    self._is_pit[t] = False
-                elif self._elev[h] == self._elev[t]:
+                if elevation[h] > elevation[t]:
+                    is_pit[h] = False
+                elif elevation[t] > elevation[h]:
+                    is_pit[t] = False
+                elif elevation[h] == elevation[t]:
                     if (
                         self._grid.status_at_node[h]
                         == self._grid.BC_NODE_IS_FIXED_VALUE
                     ):
-                        self._is_pit[t] = False
+                        is_pit[t] = False
                     elif (
                         self._grid.status_at_node[t]
                         == self._grid.BC_NODE_IS_FIXED_VALUE
                     ):
-                        self._is_pit[h] = False
+                        is_pit[h] = False
 
         # Record the number of pits and the IDs of pit nodes.
-        self._number_of_pits = np.count_nonzero(self._is_pit)
-        self._pit_node_ids = as_id_array(np.where(self._is_pit)[0])
+        self._number_of_pits = np.count_nonzero(is_pit)
+        self._pit_node_ids = as_id_array(np.where(is_pit)[0])
 
     def _links_and_nbrs_at_node(self, the_node):
         """Compile and return arrays with IDs of neighbor links and nodes.
@@ -533,6 +540,9 @@ class DepressionFinderAndRouter(Component):
                [35, 35, 38, 32, 38, 32, 41],
                [42, 43, 44, 45, 46, 47, 48]])
         """
+        elevation = self.grid.at_node["topographic__elevation"]
+        depression_depth = self.grid.at_node["depression__depth"]
+        flood_status = self.grid.at_node["flood_status_code"]
 
         links, nbrs, diag_nbrs = self._links_and_nbrs_at_node(outlet_node)
 
@@ -546,7 +556,7 @@ class DepressionFinderAndRouter(Component):
         # with a steeper path (or an open boundary), then we have failed.
         max_downhill_grad = 0.0
         receiver = outlet_node
-        node_elev = self._elev[outlet_node]
+        node_elev = elevation[outlet_node]
 
         # Iterate over all "regular" neighbors
         for i in range(len(links)):
@@ -559,16 +569,13 @@ class DepressionFinderAndRouter(Component):
             #     lower than our outlet node;
             #   * not be a closed boundary
             if (
-                self._flood_status[nbr] != _CURRENT_LAKE
-                and (
-                    (self._elev[nbr] + self._depression_depth[nbr])
-                    < self._elev[receiver]
-                )
+                flood_status[nbr] != _CURRENT_LAKE
+                and ((elevation[nbr] + depression_depth[nbr]) < elevation[receiver])
                 and self._grid.status_at_node[nbr] != self._grid.BC_NODE_IS_CLOSED
             ):
                 # Next test: is it the steepest downhill grad so far?
                 # If so, we've found a candidate.
-                grad = (node_elev - self._elev[nbr]) / self._grid.length_of_link[lnk]
+                grad = (node_elev - elevation[nbr]) / self._grid.length_of_link[lnk]
                 if grad > max_downhill_grad:
                     # Update the receiver and max grad: this is now the one
                     # to beat.
@@ -584,16 +591,13 @@ class DepressionFinderAndRouter(Component):
                 #     lower than our outlet node;
                 #   * not be a closed boundary
                 if (
-                    self._flood_status[nbr] != _CURRENT_LAKE
-                    and (
-                        (self._elev[nbr] + self._depression_depth[nbr])
-                        < self._elev[receiver]
-                    )
+                    flood_status[nbr] != _CURRENT_LAKE
+                    and ((elevation[nbr] + depression_depth[nbr]) < elevation[receiver])
                     and self._grid.status_at_node[nbr] != self._grid.BC_NODE_IS_CLOSED
                 ):
                     # Next test: is it the steepest downhill grad so far?
                     # If so, we've found a candidate.
-                    grad = (node_elev - self._elev[nbr]) / self._diag_link_length
+                    grad = (node_elev - elevation[nbr]) / self._diag_link_length
                     if grad > max_downhill_grad:
                         # Update the receiver and max grad: this is now the one
                         # to beat.
@@ -622,11 +626,15 @@ class DepressionFinderAndRouter(Component):
         bool
             ``True`` if the node can drain. Otherwise, ``False``.
         """
+        elevation = self.grid.at_node["topographic__elevation"]
+        depression_outlet_map = self.grid.at_node["depression__outlet_node"]
+        flood_status = self.grid.at_node["flood_status_code"]
+
         nbrs = self._node_nbrs[the_node]
         not_bad = nbrs != self._grid.BAD_INDEX
-        not_too_high = self._elev[nbrs] < self._elev[the_node]
-        not_current_lake = np.not_equal(self._flood_status[nbrs], _CURRENT_LAKE)
-        not_flooded = np.not_equal(self._flood_status[nbrs], _FLOODED)
+        not_too_high = elevation[nbrs] < elevation[the_node]
+        not_current_lake = np.not_equal(flood_status[nbrs], _CURRENT_LAKE)
+        not_flooded = np.not_equal(flood_status[nbrs], _FLOODED)
 
         # The following logic block handles the case when a neighbor is
         # flooded but its outlet is LOWER than the_node, so the_node could
@@ -642,8 +650,8 @@ class DepressionFinderAndRouter(Component):
                     # the_node. If so, then it does not "count" as being
                     # flooded, because its water level is lower than our
                     # current potential lake outlet.
-                    dep_out = self._depression_outlet_map[nbrs[i]]
-                    if self._elev[the_node] > self._elev[dep_out]:
+                    dep_out = depression_outlet_map[nbrs[i]]
+                    if elevation[the_node] > elevation[dep_out]:
                         not_flooded[i] = True
 
         # Now combine all the issues: any neighbor(s) that is not "bad",
@@ -695,6 +703,11 @@ class DepressionFinderAndRouter(Component):
             Node that is the deepest pit, uniquely associated with this
             depression.
         """
+        elevation = self.grid.at_node["topographic__elevation"]
+        depression_outlet_map = self.grid.at_node["depression__outlet_node"]
+        depression_depth = self.grid.at_node["depression__depth"]
+        flood_status = self.grid.at_node["flood_status_code"]
+
         n = nodes_this_depression
 
         # three cases possible - new lake is fresh; new lake is smaller than
@@ -705,18 +718,18 @@ class DepressionFinderAndRouter(Component):
         # total of unique vals in lake_map.
         fresh_nodes = np.equal(self._lake_map[n], self._grid.BAD_INDEX)
         if np.all(fresh_nodes):  # a new lake
-            self._flood_status[n] = _FLOODED
-            self._depression_depth[n] = self._elev[outlet_id] - self._elev[n]
-            self._depression_outlet_map[n] = outlet_id
+            flood_status[n] = _FLOODED
+            depression_depth[n] = elevation[outlet_id] - elevation[n]
+            depression_outlet_map[n] = outlet_id
             self._lake_map[n] = pit_node
             self._pits_flooded += 1
             pit_node_where = np.searchsorted(self._pit_node_ids, pit_node)
             self._unique_pits[pit_node_where] = True
         elif np.any(fresh_nodes):  # lake is bigger than one or more existing
-            self._flood_status[n] = _FLOODED
-            depth_this_lake = self._elev[outlet_id] - self._elev[n]
-            self._depression_depth[n] = depth_this_lake
-            self._depression_outlet_map[n] = outlet_id
+            flood_status[n] = _FLOODED
+            depth_this_lake = elevation[outlet_id] - elevation[n]
+            depression_depth[n] = depth_this_lake
+            depression_outlet_map[n] = outlet_id
             # ^these two will just get stamped over as needed
             subsumed_lakes = np.unique(self._lake_map[n])  # IDed by pit_node
             # the final entry is self._grid.BAD_INDEX
@@ -730,8 +743,8 @@ class DepressionFinderAndRouter(Component):
             self._lake_map[n] = pit_node
         else:  # lake is subsumed within an existing lake
             print(" eaten lake")
-            assert np.all(np.equal(self._flood_status[n], _CURRENT_LAKE))
-            self._flood_status[n] = _FLOODED
+            assert np.all(np.equal(flood_status[n], _CURRENT_LAKE))
+            flood_status[n] = _FLOODED
 
     def find_depression_from_pit(self, pit_node, reroute_flow=True):
         """Find the extent of the nodes that form a pit.
@@ -744,9 +757,12 @@ class DepressionFinderAndRouter(Component):
         pit_node : int
             The node that is the lowest point of a pit.
         """
+        elevation = self.grid.at_node["topographic__elevation"]
+        flood_status = self.grid.at_node["flood_status_code"]
+
         # Flag the pit as being _CURRENT_LAKE (it's the first node in the
         # current lake)
-        self._flood_status[pit_node] = _CURRENT_LAKE
+        flood_status[pit_node] = _CURRENT_LAKE
 
         # This flag keeps track of when we're done with this depression
         found_outlet = False
@@ -764,7 +780,7 @@ class DepressionFinderAndRouter(Component):
             lowest_node_on_perimeter, pit_count = find_lowest_node_on_lake_perimeter_c(
                 self._node_nbrs,
                 self.flood_status,
-                self._elev,
+                elevation,
                 nodes_this_depression,
                 pit_count,
                 self._BIG_ELEV,
@@ -779,7 +795,7 @@ class DepressionFinderAndRouter(Component):
             # and flag it as being part of the current lake/depression
             if not found_outlet:
                 nodes_this_depression[pit_count] = lowest_node_on_perimeter
-                self._flood_status[lowest_node_on_perimeter] = _CURRENT_LAKE
+                flood_status[lowest_node_on_perimeter] = _CURRENT_LAKE
                 pit_count += 1
 
             # If we HAVE found an outlet, and we are re-routing flow, then
@@ -820,11 +836,13 @@ class DepressionFinderAndRouter(Component):
         given a previously identified list of pits (if any) in the
         surface.
         """
+        flood_status = self.grid.at_node["flood_status_code"]
+
         self._pits_flooded = 0
         self._unique_pits = np.zeros_like(self._pit_node_ids, dtype=bool)
         # debug_count = 0
         for pit_node in self._pit_node_ids:
-            if self._flood_status[pit_node] != _PIT:
+            if flood_status[pit_node] != _PIT:
                 self._depression_outlets.append(self._grid.BAD_INDEX)
             else:
                 self.find_depression_from_pit(pit_node, reroute_flow)
@@ -869,6 +887,11 @@ class DepressionFinderAndRouter(Component):
         . ~ . . .
         o . . . .
         """
+        depression_outlet_map = self.grid.at_node["depression__outlet_node"]
+        depression_depth = self.grid.at_node["depression__depth"]
+        is_pit = self.grid.at_node["is_pit"]
+        flood_status = self.grid.at_node["flood_status_code"]
+
         if self._bc_set_code != self._grid.bc_set_code:
             self.updated_boundary_conditions()
             self._bc_set_code = self._grid.bc_set_code
@@ -884,8 +907,8 @@ class DepressionFinderAndRouter(Component):
             )
 
         self._lake_map.fill(self._grid.BAD_INDEX)
-        self._depression_outlet_map.fill(self._grid.BAD_INDEX)
-        self._depression_depth.fill(0.0)
+        depression_outlet_map.fill(self.grid.BAD_INDEX)
+        depression_depth.fill(0.0)
         self._depression_outlets = []  # reset these
         # Locate nodes with pits
         if isinstance(self._user_supplied_pits, str):
@@ -896,8 +919,8 @@ class DepressionFinderAndRouter(Component):
                     np.setdiff1d(supplied_pits, self._grid.boundary_nodes)
                 )
                 self._number_of_pits = self._pit_node_ids.size
-                self._is_pit.fill(False)
-                self._is_pit[self._pit_node_ids] = True
+                is_pit.fill(False)
+                is_pit[self._pit_node_ids] = True
             except FieldError:
                 self._find_pits()
         elif self._user_supplied_pits is None:
@@ -913,19 +936,19 @@ class DepressionFinderAndRouter(Component):
             )
 
             self._number_of_pits = self._pit_node_ids.size
-            self._is_pit.fill(False)
-            self._is_pit[self._pit_node_ids] = True
+            is_pit.fill(False)
+            is_pit[self._pit_node_ids] = True
         # Set up "lake code" array
-        self._flood_status.fill(_UNFLOODED)
-        self._flood_status[self._pit_node_ids] = _PIT
+        flood_status.fill(_UNFLOODED)
+        flood_status[self._pit_node_ids] = _PIT
 
         self._identify_depressions_and_outlets(self._reroute_flow)
 
         if self._reroute_flow and ("flow__receiver_node" in self._grid.at_node):
-            self._receivers = self._grid.at_node["flow__receiver_node"]
-            self._sinks = self._grid.at_node["flow__sink_flag"]
-            self._grads = self._grid.at_node["topographic__steepest_slope"]
-            self._links = self._grid.at_node["flow__link_to_receiver_node"]
+            self.grid.at_node["flow__receiver_node"]
+            self.grid.at_node["flow__sink_flag"]
+            self.grid.at_node["topographic__steepest_slope"]
+            self.grid.at_node["flow__link_to_receiver_node"]
             self._route_flow()
             self._reaccumulate_flow()
 
@@ -1027,10 +1050,17 @@ class DepressionFinderAndRouter(Component):
                35, 36, 29, 29, 30, 39, 40, 40, 50, 51, 36, 37, 38, 47, 48, 49, 50,
                51, 52, 53, 54, 55])
         """
+        elevation = self.grid.at_node["topographic__elevation"]
+        receivers = self.grid.at_node["flow__receiver_node"]
+
+        has_receiver_links = "flow__link_to_receiver_node" in self.grid.at_node
+        if has_receiver_links:
+            links = self.grid.at_node["flow__link_to_receiver_node"]
+            grads = self.grid.at_node["topographic__steepest_slope"]
 
         # Flag receiver nodes inside the lake as "unresolved"
         UNRESOLVED = -1
-        self._receivers[lake_nodes] = UNRESOLVED
+        receivers[lake_nodes] = UNRESOLVED
 
         # We work with two lists: the nodes currently being processed, and
         # the nodes that will be processed on the next iteration. We start with
@@ -1056,17 +1086,17 @@ class DepressionFinderAndRouter(Component):
                 nbrs, lnks = self._find_unresolved_neighbors_new(
                     self._grid.adjacent_nodes_at_node[cn],
                     self._grid.links_at_node[cn],
-                    self._receivers,
+                    receivers,
                 )
                 # They will now flow to cn
                 if nbrs.size > 0:
-                    self._receivers[nbrs] = cn
-                    if "flow__link_to_receiver_node" in self._grid.at_node:
-                        self._links[nbrs] = lnks
+                    receivers[nbrs] = cn
+                    if has_receiver_links:
+                        links[nbrs] = lnks
                         slopes = (
-                            self._elev[nbrs] - self._elev[cn]
+                            elevation[nbrs] - elevation[cn]
                         ) / self._grid.length_of_link[lnks]
-                        self._grads[nbrs] = np.maximum(slopes, 0.0)
+                        grads[nbrs] = np.maximum(slopes, 0.0)
 
                 # Place them on the list of nodes to process next
                 for n in nbrs:
@@ -1080,17 +1110,17 @@ class DepressionFinderAndRouter(Component):
                     nbrs, diags = self._find_unresolved_neighbors_new(
                         self._grid.diagonal_adjacent_nodes_at_node[cn],
                         self._grid.d8s_at_node[cn, 4:],
-                        self._receivers,
+                        receivers,
                     )
                     # They will now flow to cn
                     if nbrs.size > 0:
-                        self._receivers[nbrs] = cn
-                        if "flow__link_to_receiver_node" in self._grid.at_node:
-                            self._links[nbrs] = diags
+                        receivers[nbrs] = cn
+                        if has_receiver_links:
+                            links[nbrs] = diags
                             slopes = (
-                                self._elev[nbrs] - self._elev[cn]
+                                elevation[nbrs] - elevation[cn]
                             ) / self._diag_link_length
-                            self._grads[nbrs] = np.maximum(slopes, 0.0)
+                            grads[nbrs] = np.maximum(slopes, 0.0)
 
                     # Place them on the list of nodes to process next
                     for n in nbrs:
@@ -1112,6 +1142,9 @@ class DepressionFinderAndRouter(Component):
         Route flow across lake flats, which have already been
         identified.
         """
+        elevation = self.grid.at_node["topographic__elevation"]
+        links = self.grid.at_node["flow__link_to_receiver_node"]
+        receivers = self.grid.at_node["flow__receiver_node"]
 
         # Process each lake.
         for outlet_node, lake_code in zip(self.lake_outlets, self.lake_codes):
@@ -1119,17 +1152,17 @@ class DepressionFinderAndRouter(Component):
             nodes_in_lake = np.where(self._lake_map == lake_code)[0]
             if len(nodes_in_lake) > 0:
                 # find the correct outlet for the lake, if necessary
-                if self._lake_map[self._receivers[outlet_node]] == lake_code:
+                if self._lake_map[receivers[outlet_node]] == lake_code:
                     nbrs = self._grid.active_adjacent_nodes_at_node[outlet_node]
                     not_lake = nbrs[np.where(self._lake_map[nbrs] != lake_code)[0]]
-                    min_index = np.argmin(self._elev[not_lake])
+                    min_index = np.argmin(elevation[not_lake])
                     new_receiver = not_lake[min_index]
 
                     # set receiver for new outlet.
-                    self._receivers[outlet_node] = new_receiver
+                    receivers[outlet_node] = new_receiver
 
                 # reset_link for new outlet
-                outlet_receiver = self._receivers[outlet_node]
+                outlet_receiver = receivers[outlet_node]
                 if self._D8:
                     adjacent_links_and_diags = np.hstack(
                         (
@@ -1149,20 +1182,21 @@ class DepressionFinderAndRouter(Component):
                 if new_link.size == 0:
                     new_link = self._grid.BAD_INDEX
                 if np.min(new_link) == np.max(new_link) and np.min(new_link) == -1:
-                    self._links[outlet_node] = -1
+                    links[outlet_node] = -1
                 else:
                     assert len(new_link) == 1
-                    self._links[outlet_node] = new_link[0]
+                    links[outlet_node] = new_link[0]
 
                 # make a check
                 assert (
-                    self._lake_map[self._receivers[outlet_node]] != lake_code
+                    self._lake_map[receivers[outlet_node]] != lake_code
                 ), "outlet of lake drains to itself!"
 
                 # Route flow
                 self._route_flow_for_one_lake(outlet_node, nodes_in_lake)
 
-        self._sinks[self._pit_node_ids] = False
+        sinks = self.grid.at_node["flow__sink_flag"]
+        sinks[self._pit_node_ids] = False
 
     def _reaccumulate_flow(self):
         """Update drainage area, discharge, upstream order, and flow link.
@@ -1170,13 +1204,15 @@ class DepressionFinderAndRouter(Component):
         Invoke the accumulator a second time to update drainage area,
         discharge, and upstream order.
         """
+        receivers = self.grid.at_node["flow__receiver_node"]
+
         # Calculate drainage area, discharge, and downstr->upstr order
         Q_in = self._grid.at_node["water__unit_flux_in"]
         areas = self._grid.cell_area_at_node.copy()
         areas[self._grid.closed_boundary_nodes] = 0.0
 
         self._a, q, s = flow_accum_bw.flow_accumulation(
-            self._receivers, node_cell_area=areas, runoff_rate=Q_in
+            receivers, node_cell_area=areas, runoff_rate=Q_in
         )
 
         # finish the property updating:
@@ -1184,66 +1220,23 @@ class DepressionFinderAndRouter(Component):
         self._grid.at_node["surface_water__discharge"][:] = q
         self._grid.at_node["flow__upstream_node_order"][:] = s
 
-    def _handle_outlet_node(self, outlet_node, nodes_in_lake):
-        """Ensure the outlet node drains to the grid edge.
-
-        Makes sure the outlet node is drains to the grid edge, not back
-        into the depression.
-        This exists because if the slope into the lake is steeper than the
-        slope out from the (rim lowest) outlet node, the lake won't drain.
-
-        Parameters
-        ----------
-        outlet_node : int
-            The outlet node.
-        nodes_in_lake : array_like of int
-            The nodes that are contained within the lake.
-        """
-        if self._grid.status_at_node[outlet_node] == 0:  # it's not a BC
-            if self._D8:
-                outlet_neighbors = np.hstack(
-                    (
-                        self._grid.active_adjacent_nodes_at_node[outlet_node],
-                        self._grid.diagonal_adjacent_nodes_at_node[outlet_node],
-                    )
-                )
-            else:
-                outlet_neighbors = self._grid.active_adjacent_nodes_at_node[
-                    outlet_node
-                ].copy()
-            inlake = np.isin(outlet_neighbors.flat, nodes_in_lake)
-            assert inlake.size > 0
-            outlet_neighbors[inlake] = -1
-            unique_outs, unique_indxs = np.unique(outlet_neighbors, return_index=True)
-            out_draining = unique_outs[1:]
-            if isinstance(self._grid, RasterModelGrid):
-                link_l = self._link_lengths
-            else:  # Voronoi
-                link_l = self._link_lengths[self._grid.links_at_node[outlet_node, :]]
-            eff_slopes = (self._elev[outlet_node] - self._elev[out_draining]) / link_l[
-                unique_indxs[1:]
-            ]
-            lowest = np.argmax(eff_slopes)
-            lowest_node = out_draining[lowest]
-            # route the flow
-            self._receivers[outlet_node] = lowest_node
-        else:
-            self._receivers[outlet_node] = outlet_node
-
     def display_depression_map(self):
         """Print a simple character-based map of depressions/lakes."""
+        depression_outlet_map = self.grid.at_node["depression__outlet_node"]
+        flood_status = self.grid.at_node["flood_status_code"]
+
         # Find the outlet nodes (just for display purposes)
         is_outlet = np.zeros(self._grid.number_of_nodes, dtype=bool)
         for i in self._grid.core_nodes:
-            if self._flood_status[i] == _FLOODED:
-                is_outlet[self._depression_outlet_map[i]] = True
+            if flood_status[i] == _FLOODED:
+                is_outlet[depression_outlet_map[i]] = True
 
         n = 0
         for _ in range(self._grid.number_of_node_rows):
             for _ in range(self._grid.number_of_node_columns):
                 if is_outlet[n]:
                     print("o", end=" ")
-                elif self._flood_status[n] == _UNFLOODED:
+                elif flood_status[n] == _UNFLOODED:
                     print(".", end=" ")
                 else:
                     print("~", end=" ")
@@ -1306,8 +1299,10 @@ class DepressionFinderAndRouter(Component):
 
         The order is the same as that returned by *lake_codes*.
         """
+        depression_depth = self.grid.at_node["depression__depth"]
+
         lake_vols = np.empty(self.number_of_lakes)
-        col_vols = self._grid.cell_area_at_node * self._depression_depth
+        col_vols = self.grid.cell_area_at_node * depression_depth
         for lake_counter, lake_code in enumerate(self.lake_codes):
             each_cell_in_lake = col_vols[self._lake_map == lake_code]
             lake_vols[lake_counter] = each_cell_in_lake.sum()

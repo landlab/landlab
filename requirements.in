@@ -1,9 +1,9 @@
 bmipy
 matplotlib
 netcdf4
-numpy >=1.20
+numpy >=2.1.0
 pandas
-py-richdem
+py-richdem>=2.2.0rc4
 pyshp != 2.3.0
 pyyaml
 requireit

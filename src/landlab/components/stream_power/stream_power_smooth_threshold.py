@@ -55,7 +55,7 @@ class StreamPowerSmoothThresholdEroder(FastscapeEroder):
     >>> from landlab import RasterModelGrid
     >>> rg = RasterModelGrid((3, 4))
     >>> rg.set_closed_boundaries_at_grid_edges(False, True, True, True)
-    >>> z = rg.add_zeros("node", "topographic__elevation")
+    >>> z = rg.add_zeros("topographic__elevation", at="node")
     >>> z[5] = 2.0
     >>> z[6] = 1.0
     >>> from landlab.components import FlowAccumulator
@@ -190,7 +190,7 @@ class StreamPowerSmoothThresholdEroder(FastscapeEroder):
 
         if n_sp != 1.0:
             raise ValueError(
-                "StreamPowerSmoothThresholdEroder currently only " "supports n_sp = 1"
+                "StreamPowerSmoothThresholdEroder currently only supports n_sp = 1"
             )
 
         # Call base-class init
@@ -259,7 +259,7 @@ class StreamPowerSmoothThresholdEroder(FastscapeEroder):
         >>> from landlab import RasterModelGrid
         >>> rg = RasterModelGrid((3, 3))
         >>> rg.set_closed_boundaries_at_grid_edges(False, True, True, True)
-        >>> z = rg.add_zeros("node", "topographic__elevation")
+        >>> z = rg.add_zeros("topographic__elevation", at="node")
         >>> z[4] = 1.0
         >>> from landlab.components import FlowAccumulator
         >>> fr = FlowAccumulator(rg, flow_director="D4")

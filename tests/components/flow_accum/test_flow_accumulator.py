@@ -253,7 +253,6 @@ def test_fields():
 
     assert sorted(mg.at_node) == [
         "drainage_area",
-        "flow__data_structure_delta",
         "flow__link_to_receiver_node",
         "flow__receiver_node",
         "flow__sink_flag",
@@ -270,7 +269,6 @@ def test_fields():
     fa2.run_one_step()
     assert sorted(mg2.at_node) == [
         "drainage_area",
-        "flow__data_structure_delta",
         "flow__link_to_receiver_node",
         "flow__receiver_node",
         "flow__receiver_proportions",
@@ -1132,7 +1130,7 @@ def test_flat_grids_all_directors(fd):
 
     true_da = np.zeros(mg.size("node"))
     true_da[mg.core_nodes] = 1.0
-    assert_array_equal(true_da, fa._drainage_area)
+    assert_array_equal(true_da, fa.node_drainage_area)
 
 
 def test_nmg_no_cell_area():
@@ -1222,3 +1220,26 @@ def test_incompatible_routing():
             flow_director="FlowDirectorD8",
             depression_finder="LakeMapperBarnes",
         )
+
+
+def test_headwater_nodes():
+    grid = RasterModelGrid((5, 5))
+    grid.set_closed_boundaries_at_grid_edges(True, True, True, False)
+    z = [
+        [0.0, 1.0, 2.0, 3.0, 4.0],
+        [1.0, 2.0, 3.0, 4.0, 5.0],
+        [2.0, 3.0, 4.0, 5.0, 6.0],
+        [3.0, 4.0, 5.0, 6.0, 7.0],
+        [4.0, 5.0, 6.0, 7.0, 8.0],
+    ]
+
+    grid.add_field("topographic__elevation", z, at="node")
+    flow_accumulator = FlowAccumulator(grid, "topographic__elevation")
+
+    with pytest.raises(
+        RuntimeError, match="must be called before requesting headwater nodes.$"
+    ):
+        flow_accumulator.headwater_nodes()
+    flow_accumulator.run_one_step()
+
+    assert_array_equal(flow_accumulator.headwater_nodes(), [16, 17, 18])

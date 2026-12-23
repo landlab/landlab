@@ -232,7 +232,7 @@ The node state array should be a 1D numpy array of integers, with length equal t
 
 ```python
 # Create the node-state array and attach it to the grid
-node_state_grid = mg.add_zeros("node", "node_state_map", dtype=int)
+node_state_grid = mg.add_zeros("node_state_map", at="node", dtype=int)
 ```
 
 The first argument here is the name of the grid element to which values should be attached, the second is a name to give the array, and the third sets the data type to integer (instead of the default `float` type).

@@ -9,6 +9,7 @@ from inspect import signature
 from landlab.components.flow_accum import FlowAccumulator
 from landlab.components.flow_accum import flow_accum_bw
 from landlab.components.flow_accum import flow_accum_to_n
+from landlab.core.component_utils import resolve_field
 
 
 class LossyFlowAccumulator(FlowAccumulator):
@@ -50,8 +51,6 @@ class LossyFlowAccumulator(FlowAccumulator):
        ``"surface_water__discharge_loss"``
     -  Node array containing downstream-to-upstream ordered list of node
        IDs: ``"flow__upstream_node_order"``
-    -  Node array of all but the first element of the delta data structure:
-       ``"flow__data_structure_delta"``. The first element is always zero.
 
     The :class:`FlowDirector` component will add additional
     :class:`~.ModelGrid` fields; see the
@@ -250,18 +249,6 @@ class LossyFlowAccumulator(FlowAccumulator):
             "mapping": "node",
             "doc": "Upstream accumulated surface area contributing to the node's discharge",
         },
-        "flow__data_structure_delta": {
-            "dtype": int,
-            "intent": "out",
-            "optional": False,
-            "units": "-",
-            "mapping": "node",
-            "doc": (
-                "Node array containing the elements delta[1:] of the data "
-                "structure 'delta' used for construction of the "
-                "downstream-to-upstream node array"
-            ),
-        },
         "flow__upstream_node_order": {
             "dtype": int,
             "intent": "out",
@@ -399,7 +386,7 @@ class LossyFlowAccumulator(FlowAccumulator):
                 # single value:
                 if not isinstance(loss_function(1.0), float):
                     raise TypeError(
-                        "The loss_function should take a float, and return " "a float."
+                        "The loss_function should take a float, and return a float."
                     )
                 # now, for logical consistency in our calls to
                 # find_drainage_area_and_discharge, wrap the func so it has two
@@ -462,6 +449,7 @@ class LossyFlowAccumulator(FlowAccumulator):
 
     def _accumulate_A_Q_to_one(self, s, r):
         """Accumulate area and discharge for a route-to-one scheme."""
+        node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
         link = self._grid.at_node["flow__link_to_receiver_node"]
         a, q = flow_accum_bw.find_drainage_area_and_discharge_lossy(
             s,
@@ -469,13 +457,14 @@ class LossyFlowAccumulator(FlowAccumulator):
             link,
             self._lossfunc,
             self._grid,
-            self._node_cell_area,
+            node_cell_area,
             self._grid.at_node["water__unit_flux_in"],
         )
         return a, q
 
     def _accumulate_A_Q_to_n(self, s, r, p):
         """Accumulate area and discharge for a route-to-one scheme."""
+        node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
         link = self._grid.at_node["flow__link_to_receiver_node"]
         a, q = flow_accum_to_n.find_drainage_area_and_discharge_to_n_lossy(
             s,
@@ -484,7 +473,7 @@ class LossyFlowAccumulator(FlowAccumulator):
             p,
             self._lossfunc,
             self._grid,
-            self._node_cell_area,
+            node_cell_area,
             self._grid.at_node["water__unit_flux_in"],
         )
         return a, q

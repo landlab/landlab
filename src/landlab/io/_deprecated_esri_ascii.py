@@ -154,51 +154,36 @@ def read_esri_ascii(
 
     Examples
     --------
+    To migrate to :func:`landlab.io.esri_ascii.load`, pass an open text
+    stream and a field name. Read the data from the returned grid.
 
-    >>> from landlab.io import read_esri_ascii
     >>> from io import StringIO
-
+    >>> from landlab.io import esri_ascii
     >>> contents = '''
-    ... ncols         3
-    ... nrows         4
-    ... xllcorner     1.
-    ... yllcorner     2.
-    ... cellsize      10.
-    ... NODATA_value  -1
-    ... 0. 1. 2.
-    ... 3. 4. 5.
-    ... 6. 7. 8.
-    ... 9. 10. 11.
-    ... '''
+    ... ncols 3
+    ... nrows 4
+    ... xllcorner 1
+    ... yllcorner 2
+    ... cellsize 10
+    ... NODATA_value -1
+    ... 0 1 2
+    ... 3 4 5
+    ... 6 7 8
+    ... 9 10 11
+    ... '''.strip()
+    >>> grid = esri_ascii.load(StringIO(contents), name="topographic__elevation")
 
-    >>> grid, data = read_esri_ascii(StringIO(contents))
-
-    The returned grid is a :class:`~.RasterModelGrid` with 4 rows and 3 columns.
+    The new reader places nodes at pixel centers, half a cell from the
+    corner specified in the header. The first row of the field corresponds
+    to the last row of the file.
 
     >>> grid
-    RasterModelGrid((4, 3), xy_spacing=(10.0, 10.0), xy_of_lower_left=(1.0, 2.0))
-
-    Note that the first row of values is the bottom-most of the data file.
-
-    >>> data.reshape(grid.shape)
+    RasterModelGrid((4, 3), xy_spacing=(10.0, 10.0), xy_of_lower_left=(6.0, 7.0))
+    >>> grid.at_node["topographic__elevation"].reshape(grid.shape)
     array([[  9.,  10.,  11.],
            [  6.,   7.,   8.],
            [  3.,   4.,   5.],
            [  0.,   1.,   2.]])
-
-    >>> grid, data = read_esri_ascii(StringIO(contents), halo=1)
-
-    Because of the halo, the returned grid now has two more rows and columns than before.
-
-    >>> grid
-    RasterModelGrid((6, 5), xy_spacing=(10.0, 10.0), xy_of_lower_left=(-9.0, -8.0))
-    >>> data.reshape(grid.shape)
-    array([[-1.,  -1.,  -1.,  -1.,  -1.],
-           [-1.,   9.,  10.,  11.,  -1.],
-           [-1.,   6.,   7.,   8.,  -1.],
-           [-1.,   3.,   4.,   5.,  -1.],
-           [-1.,   0.,   1.,   2.,  -1.],
-           [-1.,  -1.,  -1.,  -1.,  -1.]])
     """  # noqa: B950
     warnings.warn(
         "landlab.io.read_esri_ascii has been deprecated, use"
@@ -295,22 +280,19 @@ def write_esri_ascii(
 
     Examples
     --------
+    To migrate to :func:`landlab.io.esri_ascii.dump`, write each named
+    field to its own text stream. This example uses an in-memory file.
+
+    >>> from io import StringIO
     >>> import numpy as np
-    >>> import os
     >>> from landlab import RasterModelGrid
-    >>> from landlab.io import write_esri_ascii
-
-    >>> grid = RasterModelGrid((4, 5), xy_spacing=(2.0, 2.0))
+    >>> from landlab.io import esri_ascii
+    >>> grid = RasterModelGrid((4, 5), xy_spacing=2.0)
     >>> grid.at_node["air__temperature"] = np.arange(20.0)
-    >>> files = write_esri_ascii("test.asc", grid)  # doctest: +SKIP
-    >>> [os.path.basename(name) for name in sorted(files)]  # doctest: +SKIP
-    ['test.asc']
-
-    >>> _ = grid.add_field("land_surface__elevation", np.arange(20.0), at="node")
-    >>> grid.at_node["land_surface__elevation"] = np.arange(20.0)
-    >>> files = write_esri_ascii("test.asc", grid)  # doctest: +SKIP
-    >>> [os.path.basename(name) for name in sorted(files)]  # doctest: +SKIP
-    ['test_air__temperature.asc', 'test_land_surface__elevation.asc']
+    >>> stream = StringIO()
+    >>> esri_ascii.dump(grid, stream, name="air__temperature")
+    >>> stream.getvalue().splitlines()[:2]
+    ['NROWS 4', 'NCOLS 5']
     """
     warnings.warn(
         "landlab.io.write_esri_ascii has been deprecated, use"
@@ -390,51 +372,24 @@ def read_asc_header(asc_file: TextIO) -> dict[str, int | float]:
 
     Examples
     --------
-    >>> from io import StringIO
-    >>> from landlab.io import read_asc_header
+    To migrate to :func:`landlab.io.esri_ascii.parse`, pass the file
+    contents as a string. By default, only the header is returned.
 
+    >>> from landlab.io import esri_ascii
     >>> contents = '''
     ... nrows 100
     ... ncols 200
     ... cellsize 1.5
     ... xllcenter 0.5
     ... yllcenter -0.5
-    ... '''
-
-    >>> hdr = read_asc_header(StringIO(contents))
+    ... '''.strip()
+    >>> hdr = esri_ascii.parse(contents)
     >>> hdr["nrows"], hdr["ncols"]
     (100, 200)
     >>> hdr["cellsize"]
     1.5
     >>> hdr["xllcenter"], hdr["yllcenter"]
     (0.5, -0.5)
-
-    :class:`~landlab.io.esri_ascii.MissingRequiredKeyError` is raised if the
-    header does not contain all of the necessary keys.
-
-    >>> contents = '''
-    ... ncols 200
-    ... cellsize 1.5
-    ... xllcenter 0.5
-    ... yllcenter -0.5
-    ... '''
-    >>> read_asc_header(StringIO(contents))
-    Traceback (most recent call last):
-    MissingRequiredKeyError: nrows
-
-    :class:`~landlab.io.esri_ascii.KeyTypeError` is raised if a value is of
-    the wrong type. For instance, *nrows* and *ncols* must be ``int``.
-
-    >>> contents = '''
-    ... nrows 100.5
-    ... ncols 200
-    ... cellsize 1.5
-    ... xllcenter 0.5
-    ... yllcenter -0.5
-    ... '''
-    >>> read_asc_header(StringIO(contents))
-    Traceback (most recent call last):
-    KeyTypeError: Unable to convert nrows to <type 'int'>
     """
     warnings.warn(
         "landlab.io.read_asc_header has been deprecated, use"
