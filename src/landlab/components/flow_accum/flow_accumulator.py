@@ -13,17 +13,18 @@ together.
 import numpy as np
 
 from landlab import Component  # for type tests
-from landlab import FieldError
-from landlab import NetworkModelGrid
 from landlab.components.flow_accum import flow_accum_bw
 from landlab.components.flow_accum import flow_accum_to_n
 from landlab.components.flow_accum._utils import DEPRESSION_FINDER_KEYWORDS
 from landlab.components.flow_accum._utils import FLOW_DIRECTOR_KEYWORDS
+from landlab.components.flow_accum._utils import find_closed_boundary_nodes
 from landlab.components.flow_accum._utils import make_depression_finder
 from landlab.components.flow_accum._utils import make_flow_director
 from landlab.components.flow_accum._utils import select_keywords
 from landlab.components.flow_accum._utils import validate_routing_components
+from landlab.core.component_utils import FieldLike
 from landlab.core.component_utils import resolve_field
+from landlab.core.component_utils import validate_field
 from landlab.core.utils import as_id_array
 from landlab.utils.return_array import return_array_at_node
 
@@ -108,6 +109,11 @@ class FlowAccumulator(Component):
         Both a runoff_rate array and the 'water__unit_flux_in' field are
         permitted to contain negative values, in which case they mimic
         transmission losses rather than e.g. rain inputs.
+    cell_area : str, array_like, or float, optional
+        Local contributing area per node. Defaults to the grid's geometric
+        areas or, if unavailable, the node field ``cell_area_at_node``.
+        Field names are resolved each step. Closed nodes contribute zero
+        area and discharge.
     depression_finder : string, class, instance of class, optional
          A string of class name (e.g., 'DepressionFinderAndRouter'), an
          uninstantiated DepressionFinder class, or an instance of a
@@ -564,10 +570,9 @@ class FlowAccumulator(Component):
     ...     routing="D4",
     ... )
 
-    FlowAccumulator was designed to work with all types of grids. However,
-    NetworkModelGrid's have no cell area. Thus, in order for FlowAccumulator to
-    this type of grid, an at-node array called ``cell_area_at_node`` must be
-    present.
+    Grids without geometric cell areas, such as :class:`NetworkModelGrid`,
+    require either an explicit ``cell_area`` argument or a node field named
+    ``cell_area_at_node``.
 
     >>> from landlab.grid.network import NetworkModelGrid
     >>> y_of_node = (0, 1, 2, 2)
@@ -657,6 +662,7 @@ class FlowAccumulator(Component):
         flow_director="FlowDirectorSteepest",
         runoff_rate=None,
         depression_finder=None,
+        cell_area: FieldLike | None = None,
         **kwargs,
     ):
         """Initialize the FlowAccumulator component.
@@ -672,17 +678,9 @@ class FlowAccumulator(Component):
         # as part of the grid.
         self._test_water_inputs(grid, runoff_rate)
 
-        if isinstance(self._grid, NetworkModelGrid):
-            if "cell_area_at_node" not in grid.at_node:
-                raise FieldError(
-                    "NetworkModelGrid must have an at-node field 'cell_area_at_node'"
-                )
-            node_cell_area = "cell_area_at_node"
-        else:
-            node_cell_area = self._grid.cell_area_at_node.copy()
-            node_cell_area[self._grid.closed_boundary_nodes] = 0.0
-
-        self._node_cell_area = node_cell_area
+        if cell_area is None:
+            cell_area = getattr(grid, "cell_area_at_node", "cell_area_at_node")
+        self._node_cell_area = validate_field(cell_area, grid=grid, at="node")
 
         # STEP 2:
         # This component will track the following variables.
@@ -999,8 +997,14 @@ class FlowAccumulator(Component):
         """
         node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
 
+        closed_boundary_nodes = find_closed_boundary_nodes(self.grid)
+
         a, q = flow_accum_bw.find_drainage_area_and_discharge(
-            s, r, node_cell_area, self.grid.at_node["water__unit_flux_in"]
+            s,
+            r,
+            node_cell_area,
+            self.grid.at_node["water__unit_flux_in"],
+            boundary_nodes=closed_boundary_nodes,
         )
         return (a, q)
 
@@ -1011,8 +1015,15 @@ class FlowAccumulator(Component):
         """
         node_cell_area = resolve_field(self._node_cell_area, grid=self.grid, at="node")
 
+        closed_boundary_nodes = find_closed_boundary_nodes(self.grid)
+
         a, q = flow_accum_to_n.find_drainage_area_and_discharge_to_n(
-            s, r, p, node_cell_area, self.grid.at_node["water__unit_flux_in"]
+            s,
+            r,
+            p,
+            node_cell_area,
+            self.grid.at_node["water__unit_flux_in"],
+            boundary_nodes=closed_boundary_nodes,
         )
         return (a, q)
 

@@ -17,6 +17,7 @@ from landlab import RasterModelGrid
 from landlab.components import LinearDiffuser
 from landlab.components.depression_finder.lake_mapper import DepressionFinderAndRouter
 from landlab.components.flow_accum import FlowAccumulator
+from landlab.components.flow_accum import LossyFlowAccumulator
 from landlab.components.flow_director import FlowDirectorD8
 from landlab.components.flow_director import FlowDirectorDINF
 from landlab.components.flow_director import FlowDirectorMFD
@@ -1131,6 +1132,52 @@ def test_flat_grids_all_directors(fd):
     true_da = np.zeros(mg.size("node"))
     true_da[mg.core_nodes] = 1.0
     assert_array_equal(true_da, fa.node_drainage_area)
+
+
+@pytest.mark.parametrize("accumulator", [FlowAccumulator, LossyFlowAccumulator])
+@pytest.mark.parametrize("director", ["Steepest", "MFD"])
+def test_cell_area_and_boundary_updates(accumulator, director):
+    grid = RasterModelGrid((3, 3))
+    grid.add_zeros("topographic__elevation", at="node")
+    area = np.arange(grid.number_of_nodes)
+    fa = accumulator(grid, flow_director=director, cell_area=area, runoff_rate=2.0)
+
+    grid.status_at_node[4] = grid.BC_NODE_IS_CLOSED
+    fa.run_one_step()
+    assert grid.at_node["drainage_area"][4] == 0
+    assert grid.at_node["surface_water__discharge"][4] == 0
+    assert area[4] == 4
+
+    grid.status_at_node[4] = grid.BC_NODE_IS_CORE
+    area[4] = 7
+    fa.run_one_step()
+    assert grid.at_node["drainage_area"][4] == 7
+    assert grid.at_node["surface_water__discharge"][4] == 14
+
+
+@pytest.mark.parametrize("cell_area", [2.0, "local_area"])
+def test_network_closed_node(cell_area):
+    grid = NetworkModelGrid(([0, 1, 2], [0, 0, 0]), ((1, 0), (2, 1)))
+    grid.add_field("topographic__elevation", grid.y_of_node, at="node")
+    grid.add_full("local_area", 2.0, at="node")
+    grid.status_at_node[2] = grid.BC_NODE_IS_CLOSED
+    fa = FlowAccumulator(grid, cell_area=cell_area)
+    fa.run_one_step()
+    assert_array_equal(grid.at_node["drainage_area"], [4, 2, 0])
+    assert_array_equal(grid.at_node["local_area"], [2, 2, 2])
+
+
+def test_network_cell_area_field_replaced():
+    grid = NetworkModelGrid(([0, 1, 2], [0, 0, 0]), ((1, 0), (2, 1)))
+    grid.add_field("topographic__elevation", grid.y_of_node, at="node")
+    grid.add_ones("cell_area_at_node", at="node")
+    fa = FlowAccumulator(grid)
+    fa.run_one_step()
+    assert_array_equal(grid.at_node["drainage_area"], [3, 2, 1])
+
+    grid.at_node["cell_area_at_node"] = np.array([1.0, 2.0, 4.0])
+    fa.run_one_step()
+    assert_array_equal(grid.at_node["drainage_area"], [7, 6, 4])
 
 
 def test_nmg_no_cell_area():
