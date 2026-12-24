@@ -1497,8 +1497,8 @@ def test_outflux_is_zero_without_discharge(dry_nodes):
     assert grid.at_node["sediment__outflux"] is outflux
 
 
-def test_outflux_at_boundary_nodes_is_kept():
-    """Check that outflux set by other code at boundary nodes is not changed."""
+def test_sediment_at_boundary_nodes_is_reported_as_influx():
+    """Check that boundary nodes get the sediment as influx and have no outflux."""
     grid = RasterModelGrid((4, 5), xy_spacing=100.0)
     grid.set_closed_boundaries_at_grid_edges(True, True, True, False)
     soil = grid.add_full("soil__depth", 0.5, at="node")
@@ -1513,5 +1513,15 @@ def test_outflux_at_boundary_nodes_is_kept():
     fa.run_one_step()
     sp.run_one_step(dt=1.0)
 
-    assert np.all(outflux[grid.boundary_nodes] == 42.0)
-    assert np.sum(grid.at_node["sediment__influx"][grid.boundary_nodes]) > 0.0
+    received = np.bincount(
+        grid.at_node["flow__receiver_node"],
+        weights=outflux,
+        minlength=grid.number_of_nodes,
+    )
+    influx = grid.at_node["sediment__influx"]
+
+    assert np.all(outflux[grid.boundary_nodes] == 0.0)
+    assert np.sum(influx[grid.boundary_nodes]) > 0.0
+    np.testing.assert_allclose(
+        influx[grid.boundary_nodes], received[grid.boundary_nodes]
+    )
