@@ -61,7 +61,7 @@ def test_sediment_abrasion_rate():
     gbe.run_one_step(1.0)
 
     assert_almost_equal(
-        gbe._abrasion[grid.core_nodes],
+        grid.at_node["bedload_sediment__rate_of_loss_to_abrasion"][grid.core_nodes],
         [4.7576285545378313e-07, 9.515257103302159e-08, 9.515257103302159e-08],
     )
 
@@ -82,10 +82,11 @@ def test_rock_abrasion_rate():
     gbe.run_one_step(1.0)
 
     assert_almost_equal(
-        gbe._sediment_outflux[grid.core_nodes], [3.12537638, 1.04179213, 1.04179213]
+        grid.at_node["bedload_sediment__volume_outflux"][grid.core_nodes],
+        [3.12537638, 1.04179213, 1.04179213],
     )
     assert_almost_equal(
-        gbe._rock_abrasion_rate[grid.core_nodes],
+        grid.at_node["bedrock__abrasion_rate"][grid.core_nodes],
         [1.10635873e-07, 2.21271745e-08, 2.21271745e-08],
     )
 
@@ -106,7 +107,7 @@ def test_rock_plucking_rate():
     gbe.run_one_step(1.0)
 
     assert_almost_equal(
-        gbe._pluck_rate[grid.core_nodes],
+        grid.at_node["bedrock__plucking_rate"][grid.core_nodes],
         [5.12263532e-06, 1.70754511e-06, 1.70754511e-06],
     )
 
