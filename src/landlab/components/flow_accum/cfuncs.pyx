@@ -46,7 +46,7 @@ cpdef _accumulate_to_n(
     Accumulates drainage area and discharge, permitting transmission losses.
     """
     cdef int donor, recvr, i, v
-    cdef float accum, proportion
+    cdef cython.floating accum, proportion
 
     # Iterate backward through the list, which means we work from upstream to
     # downstream.
