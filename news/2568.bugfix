@@ -1,0 +1,2 @@
+Preserve the input precision when accumulating drainage area and discharge
+across multiple flow receivers.
