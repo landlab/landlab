@@ -557,6 +557,9 @@ class SpaceLargeScaleEroder(Component):
         self._br_erosion_term[flooded_nodes] = 0.0
 
         self.sediment_influx[:] = 0
+        # Nodes without discharge are skipped below, so clear their old values.
+        # Sediment that reaches boundary nodes is reported by sediment__influx.
+        self._qs.fill(0.0)
 
         K_sed_vector = np.broadcast_to(self._K_sed, self._q.shape)
 
