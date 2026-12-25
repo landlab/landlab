@@ -907,3 +907,19 @@ def test_boundary_conditions():
     # on a 10 by 10 grid, there are 8 by 8 (64) cells draining to the outlet node (5)
     # if boundary conditions are properly set
     testing.assert_array_equal(64, mg.at_node["drainage_area"][5])
+
+
+@pytest.mark.parametrize("level", (1.0, 0.0, -1.0))
+def test_d8_routes_flat_to_outlets(level):
+    """Check that a filled flat drains regardless of its elevation."""
+    grid = RasterModelGrid((3, 4), xy_spacing=100.0)
+    grid.set_closed_boundaries_at_grid_edges(True, True, True, True)
+    grid.status_at_node[1:3] = grid.BC_NODE_IS_FIXED_VALUE
+    grid.add_full("topographic__elevation", level, at="node")
+
+    PriorityFloodFlowRouter(
+        grid, flow_metric="D8", epsilon=True, runoff_rate=1.0, suppress_out=True
+    ).run_one_step()
+
+    assert_array_equal(grid.at_node["flow__receiver_node"][5:7], [1, 2])
+    assert_array_equal(grid.at_node["surface_water__discharge"][1:3], [1e4, 1e4])

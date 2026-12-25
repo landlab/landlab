@@ -1,0 +1,2 @@
+Fixed a bug in the D8 routing of `PriorityFloodFlowRouter` where flat areas with
+elevations at or near zero could drain in a loop instead of to an outlet.
