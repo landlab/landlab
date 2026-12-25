@@ -1,7 +1,9 @@
 #! /usr/bin/env python
+import copy
 import os
 import pickle
 
+import pytest
 from numpy.testing import assert_array_equal
 
 from landlab import HexModelGrid
@@ -9,6 +11,10 @@ from landlab import RasterModelGrid
 from landlab.components import FlowAccumulator
 from landlab.io.native_landlab import load_grid
 from landlab.io.native_landlab import save_grid
+
+
+def _pickle_round_trip(grid):
+    return pickle.loads(pickle.dumps(grid))
 
 
 def compare_dictionaries(dict_1, dict_2, dict_1_name, dict_2_name, path=""):
@@ -164,3 +170,58 @@ def test_save_and_load_hex(tmpdir):
         assert_array_equal(mg1.status_at_node, mg2.status_at_node)
         for name in mg1.at_node:
             assert_array_equal(mg1.at_node[name], mg2.at_node[name])
+
+
+@pytest.mark.parametrize("copy_grid", (_pickle_round_trip, copy.deepcopy))
+@pytest.mark.parametrize("name", ("event_layers", "material_layers"))
+def test_raster_copy_keeps_layers(copy_grid, name):
+    grid = RasterModelGrid((4, 5), xy_spacing=2.0)
+    layers = getattr(grid, name)
+    layers.add(2.0, age=3.0)
+    layers.add([1.0, -1.0, 0.0, 2.0, 0.5, 1.5], age=4.0)
+
+    actual = getattr(copy_grid(grid), name)
+
+    assert type(actual) is type(layers)
+    assert actual.tracking == ["age"]
+    assert_array_equal(actual.dz, layers.dz)
+    assert_array_equal(actual["age"], layers["age"])
+    assert_array_equal(actual.surface_index, layers.surface_index)
+
+    # the copy can be used without changing the original
+    actual.add(1.0, age=5.0)
+    assert actual.number_of_layers == 3
+    assert layers.number_of_layers == 2
+
+
+@pytest.mark.parametrize("copy_grid", (_pickle_round_trip, copy.deepcopy))
+def test_raster_copy_keeps_new_field_locations(copy_grid):
+    grid = RasterModelGrid((4, 5), xy_spacing=2.0)
+    grid.new_field_location("gauge", 3)
+    grid.add_field("discharge", [1.0, 2.0, 3.0], at="gauge", units="m3/s")
+    grid.new_field_location("empty", 2)
+    grid.new_field_location("unsized")
+
+    actual = copy_grid(grid)
+
+    assert actual.groups == grid.groups
+    assert_array_equal(actual.at_gauge["discharge"], [1.0, 2.0, 3.0])
+    assert actual.field_units("discharge", at="gauge") == "m3/s"
+    for name in ("gauge", "empty", "unsized"):
+        assert actual[name].size == grid[name].size
+        assert actual[name].fixed_size == grid[name].fixed_size
+
+
+def test_raster_load_state_without_layers():
+    """Grids saved by earlier versions have no layers or group sizes."""
+    grid = RasterModelGrid((4, 5), xy_spacing=2.0)
+    grid.add_ones("z", at="node")
+    state = grid.__getstate__()
+    for key in ("field_sizes", "layers"):
+        del state[key]
+
+    actual = RasterModelGrid.__new__(RasterModelGrid)
+    actual.__setstate__(state)
+
+    assert_array_equal(actual.at_node["z"], grid.at_node["z"])
+    assert actual.event_layers.number_of_layers == 0
