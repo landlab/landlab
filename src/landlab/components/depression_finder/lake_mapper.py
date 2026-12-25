@@ -11,6 +11,7 @@ from requireit import require_one_of
 
 from landlab.components.flow_director.routing_method import RasterRoutingMethod
 from landlab.components.flow_director.routing_method import RoutingMethod
+from landlab.utils.find_pits import find_pits
 
 from ...core.model_component import Component
 from ...core.utils import as_id_array
@@ -366,82 +367,20 @@ class DepressionFinderAndRouter(Component):
         return self.grid.at_node["depression__outlet_node"]
 
     def _find_pits(self):
-        """Locate local depressions ("pits") in a gridded elevation field.
+        """Identify pits in ``topographic__elevation`` using the routing method.
 
-        Notes
-        -----
-        **Uses**:
-
-        * ``elevation``
-        * ``self._grid``
-
-        **Creates**:
-
-        * ``is_pit`` (node array of booleans): Flag indicating whether
-          the node is a pit.
-        * ``number_of_pits`` (int): Number of pits found.
-        * ``pit_node_ids`` (node array of ints): IDs of the nodes that
-          are pits
-
-        A node is defined as being a pit if and only if:
-
-        1. All neighboring core nodes have equal or greater elevation, and
-        2. Any neighboring open boundary nodes have a greater elevation.
-
-        The algorithm starts off assuming that all core nodes are pits. We then
-        loop through all active links. For each link, if one node is higher
-        than the other, the higher one cannot be a pit, so we flag it False.
-        We also look at cases in which an active link's nodes have equal
-        elevations. If one is an open boundary, then the other must be a core
-        node, and we declare the latter not to be a pit (via rule 2 above).
+        Use :func:`~landlab.utils.find_pits.find_pits` to update the
+        ``is_pit`` node field, then record the pit node IDs and count.
         """
-        elevation = self.grid.at_node["topographic__elevation"]
-        is_pit = self.grid.at_node["is_pit"]
+        find_pits(
+            self.grid,
+            self.grid.at_node["topographic__elevation"],
+            diagonals=self._D8,
+            out=self.grid.at_node["is_pit"],
+        )
 
-        # Create the is_pit array, with all core nodes initialized to True and
-        # all boundary nodes initialized to False.
-        is_pit.fill(True)
-        is_pit[self.grid.boundary_nodes] = False
-
-        # Loop over all active links: if one of a link's two nodes is higher
-        # than the other, the higher one is not a pit. Also, if they have
-        # equal elevations and one is an open boundary, the other is not a pit.
-        act_links = self._grid.active_links
-        h_orth = self._grid.node_at_link_head[act_links]
-        t_orth = self._grid.node_at_link_tail[act_links]
-
-        # These two lines assign the False flag to any node that is higher
-        # than its partner on the other end of its link
-        head_is_higher = elevation[h_orth] > elevation[t_orth]
-        tail_is_higher = elevation[t_orth] > elevation[h_orth]
-        is_pit[h_orth[head_is_higher]] = False
-        is_pit[t_orth[tail_is_higher]] = False
-
-        # If we have a raster grid, handle the diagonal active links too
-        # (At the moment, their data structure is a bit different)
-        # TODO: update the diagonal link data structures
-        # DEJH doesn't understand why this can't be vectorized as above...
-        if self._D8:
-            for h, t in self._grid.nodes_at_diagonal[self._grid.active_diagonals]:
-                if elevation[h] > elevation[t]:
-                    is_pit[h] = False
-                elif elevation[t] > elevation[h]:
-                    is_pit[t] = False
-                elif elevation[h] == elevation[t]:
-                    if (
-                        self._grid.status_at_node[h]
-                        == self._grid.BC_NODE_IS_FIXED_VALUE
-                    ):
-                        is_pit[t] = False
-                    elif (
-                        self._grid.status_at_node[t]
-                        == self._grid.BC_NODE_IS_FIXED_VALUE
-                    ):
-                        is_pit[h] = False
-
-        # Record the number of pits and the IDs of pit nodes.
-        self._number_of_pits = np.count_nonzero(is_pit)
-        self._pit_node_ids = as_id_array(np.where(is_pit)[0])
+        self._pit_node_ids = np.flatnonzero(self.grid.at_node["is_pit"])
+        self._number_of_pits = len(self._pit_node_ids)
 
     def _links_and_nbrs_at_node(self, the_node):
         """Compile and return arrays with IDs of neighbor links and nodes.
