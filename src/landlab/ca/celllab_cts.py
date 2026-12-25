@@ -656,6 +656,7 @@ class CellLabCTSModel:
             self.next_update,
             self.next_trn_id,
             self.priority_queue,
+            self.current_time,
         )
 
     def update_link_state_new(self, link, new_link_state, current_time):
