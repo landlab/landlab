@@ -264,6 +264,11 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
         )
         self.status_at_node = status_at_node
 
+        # Add locations that were created with new_field_location
+        for at, size in state_dict.get("field_sizes", {}).items():
+            if at not in self.groups:
+                self.new_field_location(at, size)
+
         # Add fields back to the grid
         fields = state_dict["fields"]
         for at in fields:
@@ -271,6 +276,10 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
                 values = fields[at][name]["array"]
                 units = fields[at][name]["units"]
                 self.add_field(name, values, at=at, units=units)
+
+        # Add layers back to the grid
+        for name, layers in state_dict.get("layers", {}).items():
+            setattr(self, name, layers)
 
     def __getstate__(self):
         """Get state for pickling."""
@@ -291,7 +300,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
         }
 
         groups = {}
-        for at in ("node", "link", "patch", "corner", "face", "cell", "grid"):
+        for at in self.groups:
             groups[at] = {}
             for name in self[at].keys():
                 groups[at][name] = {
@@ -300,6 +309,16 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
                 }
 
         state_dict["fields"] = groups
+        state_dict["field_sizes"] = {
+            at: self[at].size if self[at].fixed_size else None for at in self.groups
+        }
+
+        # layers are created on first use so only save those that exist
+        state_dict["layers"] = {
+            name: getattr(self, name)
+            for name in ("_event_layers", "_material_layers")
+            if hasattr(self, name)
+        }
 
         return state_dict
 
