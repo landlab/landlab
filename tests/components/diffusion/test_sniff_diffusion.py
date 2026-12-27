@@ -10,6 +10,7 @@ from numpy.testing import assert_array_almost_equal
 from numpy.testing import assert_equal
 
 from landlab import HexModelGrid
+from landlab import RadialModelGrid
 from landlab import RasterModelGrid
 from landlab.components.diffusion import LinearDiffuser
 
@@ -325,6 +326,18 @@ def test_diffusion():
     )
 
     assert_array_almost_equal(mg.at_node["topographic__elevation"], z_target)
+
+
+def test_diffusion_on_radial_grid_stays_within_initial_range():
+    """Without sources, diffusion cannot create new highs or lows."""
+    grid = RadialModelGrid(n_rings=6, nodes_in_first_ring=6)
+    z = grid.add_zeros("topographic__elevation", at="node")
+    z[grid.core_nodes] = 1.0
+
+    LinearDiffuser(grid, linear_diffusivity=1.0).run_one_step(5.0)
+
+    assert z.max() <= 1.0
+    assert z.min() >= 0.0
 
 
 def test_diffusion_no_deposit():
