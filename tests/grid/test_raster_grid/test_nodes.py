@@ -61,6 +61,14 @@ def test_node_columns():
     assert grid.number_of_node_columns == 5
 
 
+def test_number_of_interior_nodes_is_independent_of_boundary_status():
+    grid = RasterModelGrid((4, 5))
+    grid.status_at_node[6] = grid.BC_NODE_IS_CLOSED
+
+    assert grid.number_of_core_nodes == 5
+    assert grid.number_of_interior_nodes == 6
+
+
 def test_x_of_node():
     """Test x-coordinates of nodes."""
     grid = RasterModelGrid((3, 4), xy_spacing=(3.0, 2.0))

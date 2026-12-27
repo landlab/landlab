@@ -1,0 +1,2 @@
+Removed the `landlab.utils.structured_grid` module. Raster grid
+operations remain available through `RasterModelGrid`.

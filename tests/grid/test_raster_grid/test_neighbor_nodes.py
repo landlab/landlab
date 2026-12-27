@@ -111,16 +111,17 @@ def test_neighbors_is_contiguous():
 def test_active_neighbor_list_boundary():
     """All of the neighbor IDs for a boundary cell are -1."""
     rmg = RasterModelGrid((5, 4))
-    import landlab.utils.structured_grid as sgrid
+    rmg.status_at_node[rmg.perimeter_nodes] = rmg.BC_NODE_IS_CLOSED
 
-    rmg.status_at_node[(0, 1, 2, 3, 4, 7, 8, 11, 12, 15, 16, 17, 18, 19),] = (
-        rmg.BC_NODE_IS_CLOSED
+    assert_array_equal(
+        rmg.active_adjacent_nodes_at_node[rmg.perimeter_nodes],
+        np.full((len(rmg.perimeter_nodes), 4), X),
     )
 
-    for node_id in sgrid.perimeter_iter(rmg.shape):
-        assert_array_equal(
-            rmg.active_adjacent_nodes_at_node[node_id], np.array([X, X, X, X])
-        )
+
+def test_looped_neighbors_at_interior_cell():
+    rmg = RasterModelGrid((5, 6))
+    assert_array_equal(rmg.looped_neighbors_at_cell[5], [6, 10, 9, 8, 4, 0, 1, 2])
 
 
 def test_all_diagonals():
