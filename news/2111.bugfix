@@ -1,0 +1,2 @@
+Fixed a bug where pickling or copying a `RasterModelGrid` dropped its event and
+material layers, and any field locations added with `new_field_location`.
