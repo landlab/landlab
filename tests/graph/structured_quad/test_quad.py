@@ -13,6 +13,35 @@ from landlab.graph.structured_quad.structured_quad import StructuredQuadLayoutCy
 from landlab.graph.structured_quad.structured_quad import StructuredQuadLayoutPython
 
 
+def test_structured_quad_infers_shape_from_y():
+    y, x = np.indices((3, 4), dtype=float)
+    flat_x = x.ravel()
+
+    graph = StructuredQuadGraph((y, flat_x))
+
+    assert graph.shape == (3, 4)
+    assert_array_equal(graph.x_of_node, x.ravel())
+    assert flat_x.shape == (12,)
+
+
+@mark.parametrize("shape", [None, (3, 4)])
+def test_setup_node_y_and_x_returns_views(shape):
+    y, x = np.indices((3, 4), dtype=float)
+    node_y = y if shape is None else y.ravel()
+    node_x = x.ravel()
+
+    actual_y, actual_x = StructuredQuadGraph.setup_node_y_and_x(
+        (node_y, node_x), shape=shape
+    )
+
+    assert_array_equal(actual_y, y)
+    assert_array_equal(actual_x, x)
+    assert np.shares_memory(actual_y, node_y)
+    assert np.shares_memory(actual_x, node_x)
+    assert node_y.shape == ((3, 4) if shape is None else (12,))
+    assert node_x.shape == (12,)
+
+
 def test_graph_is_frozen():
     graph = UniformRectilinearGraph((3, 4))
 

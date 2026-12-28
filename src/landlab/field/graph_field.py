@@ -319,7 +319,6 @@ class FieldDataset(dict):
         value_array = np.asarray(value_array)
 
         if name in self._ds and self._ds[name].values is value_array:
-            self._ds[name].values.shape = shape_for_storage(value_array, self.size)
             return
 
         if self.fixed_size:
