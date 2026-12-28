@@ -9,9 +9,9 @@ from collections.abc import Iterable
 
 import numpy as np
 import xarray as xr
+from numpy.typing import NDArray
 from requireit import require_members
 
-from landlab.utils import structured_grid as sgrid
 from landlab.utils.decorators import make_return_array_immutable
 
 from ..core.utils import add_module_functions_to_class
@@ -61,6 +61,16 @@ def _node_has_boundary_neighbor(mg, id, method="d8"):
 
 
 _node_has_boundary_neighbor = np.vectorize(_node_has_boundary_neighbor, excluded=["mg"])
+
+
+def _reshape_raster(
+    values: NDArray,
+    shape: tuple[int, int],
+    *,
+    flip_vertically: bool = False,
+):
+    raster = values.reshape(shape, copy=False)
+    return raster[::-1, :] if flip_vertically else raster
 
 
 def grid_edge_is_closed_from_dict(boundary_conditions):
@@ -505,7 +515,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
 
         :meta landlab: info-node
         """
-        return sgrid.interior_node_count(self.shape)
+        return self.number_of_cells
 
     @property
     def number_of_cell_columns(self):
@@ -550,7 +560,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
         Returns
         -------
         ndarray
-            Array of corner node IDs.
+            Array of corner cell IDs.
 
         Examples
         --------
@@ -561,7 +571,8 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
 
         :meta landlab: info-grid, info-cell, subset
         """
-        return sgrid.corners(self.cell_grid_shape)
+        n_rows, n_cols = self.cell_grid_shape
+        return np.array([0, n_cols - 1, (n_rows - 1) * n_cols, n_rows * n_cols - 1])
 
     def is_point_on_grid(self, xcoord, ycoord):
         """Check if a point is on the grid.
@@ -1174,7 +1185,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
 
         :meta landlab: info-grid, info-node
         """
-        return sgrid.reshape_array(self.shape, u, flip_vertically=flip_vertically)
+        return _reshape_raster(u, self.shape, flip_vertically=flip_vertically)
 
     def cell_vector_to_raster(self, u, flip_vertically=False):
         """Unravel a 1D array.
@@ -1206,9 +1217,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
 
         :meta landlab: info-grid, info-cell
         """
-        return sgrid.reshape_array(
-            (self.shape[0] - 2, self.shape[1] - 2), u, flip_vertically=flip_vertically
-        )
+        return _reshape_raster(u, self.cell_grid_shape, flip_vertically=flip_vertically)
 
     def roll_nodes_ud(self, data_name, shift, interior_only=False):
         """Roll (shift) specified data on nodes up or down in a raster grid.
@@ -1590,7 +1599,7 @@ class RasterModelGrid(DiagonalsMixIn, DualUniformRectilinearGraph, ModelGrid):
         # left as is until further discussion among dev group.
         # Any such instances are marked with (*TC - Terminoly Caution)
         nrows, ncols = self.cell_grid_shape
-        interior_cells = sgrid.interior_nodes(self.cell_grid_shape)  # *TC
+        interior_cells = self.cell_at_node[self.nodes[2:-2, 2:-2]].ravel()
         cells_at_corners_of_grid = self.cells_at_corners_of_grid  # *TC
 
         # The cells along the edges minus the corner cells.
