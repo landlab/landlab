@@ -595,6 +595,8 @@ class PriorityFloodFlowRouter(Component):
                     method=flow_metric,
                     exponent=self._exponent,
                 )
+                if flow_metric in ("Quinn", "Freeman", "Holmgren"):
+                    self._restore_lost_proportions(props_Pf, flow_metric)
             self._depression_free_dem[self._closed == 1] = closed_boundary_values
 
             # Calculate flow accumulation using RichDEM
@@ -680,6 +682,60 @@ class PriorityFloodFlowRouter(Component):
                     self._slope[:] = slope_temp
                     self._slope[rcvrs == -1] = 0
                     self._recvr_link[:] = recvr_link
+
+    def _restore_lost_proportions(self, props, flow_metric):
+        """Recalculate proportions that are not accurate in single precision.
+
+        RichDEM uses single precision for the proportions, before it normalizes
+        them. The drops that epsilon filling creates can be too small for that,
+        in particular if they are raised to a power. Proportions only depend on
+        the ratios of the drops around a node. Scale the largest one to 1, and
+        put each of these nodes in the center of its own 3 x 3 tile.
+        """
+        dem = np.array(self._depression_free_dem)
+        # Like RichDEM, do not send water to nodes without data.
+        dem[dem == -9999] = np.inf
+
+        # Core nodes are never on the edge of the grid.
+        n_rows, n_cols = dem.shape
+        center = dem[1:-1, 1:-1]
+        lowest = center.copy()
+        for row in range(3):
+            for col in range(3):
+                neighbor = dem[row : n_rows - 2 + row, col : n_cols - 2 + col]
+                np.minimum(lowest, neighbor, out=lowest)
+
+        is_core = self.grid.status_at_node.reshape(dem.shape) == NodeStatus.CORE
+        has_drop = is_core[1:-1, 1:-1] & np.isfinite(center) & (lowest < center)
+        largest_drop = np.zeros_like(center)
+        np.subtract(center, lowest, out=largest_drop, where=has_drop)
+
+        exponent = 1.0 if flow_metric == "Quinn" else self._exponent
+        total = np.asarray(props)[1:-1, 1:-1, 1:].sum(axis=2)
+        lost = has_drop & (
+            (largest_drop < 1e-30 ** (1.0 / exponent))
+            | ~np.isclose(total, 1.0, atol=1e-3)
+        )
+        if not np.any(lost):
+            return
+
+        largest_drop = largest_drop[lost][:, None, None]
+        rows, cols = np.nonzero(lost)
+        rows, cols = rows + 1, cols + 1
+        offsets = np.arange(-1, 2)
+        tiles = dem[
+            rows[:, None, None] + offsets[None, :, None],
+            cols[:, None, None] + offsets[None, None, :],
+        ]
+        # Only the drops matter. Without the rises, this can not overflow.
+        tiles = np.minimum(tiles - tiles[:, 1:2, 1:2], 0.0) / largest_drop
+        tiles = richdem.rdarray(tiles.reshape(-1, 3), no_data=-9999)
+        tiles.geotransform = [0, 1, 0, 0, 0, -1]
+        props[rows, cols] = np.asarray(
+            richdem.flow_proportions(
+                dem=tiles, method=flow_metric, exponent=self._exponent
+            )
+        )[1::3, 1]
 
     def _FlowAcc_D8(self, hill_flow=False):
         """
