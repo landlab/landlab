@@ -520,7 +520,9 @@ class DataRecord:
 
         ds_to_add = xr.Dataset(data_vars=new_data_vars, coords=coords_to_add)
 
-        self._dataset = xr.merge((self._dataset, ds_to_add), compat="no_conflicts")
+        self._dataset = xr.merge(
+            (self._dataset, ds_to_add), compat="no_conflicts", join="outer"
+        )
 
     def add_item(
         self,
@@ -657,7 +659,9 @@ class DataRecord:
         ds_to_add = xr.Dataset(data_vars=data_vars_dict, coords=coords_to_add)
 
         # Merge new record and original dataset:
-        self._dataset = xr.merge((self._dataset, ds_to_add), compat="no_conflicts")
+        self._dataset = xr.merge(
+            (self._dataset, ds_to_add), compat="no_conflicts", join="outer"
+        )
 
     def get_data(self, time=None, item_id=None, data_variable=None):
         """Return values of a variable at a given time and/or for selected items.

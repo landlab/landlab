@@ -120,7 +120,10 @@ def to_netcdf(
                     del that_dataset[var]
 
             this_dataset = xr.concat(
-                [that_dataset, this_dataset], dim="time", data_vars="minimal"
+                [that_dataset, this_dataset],
+                dim="time",
+                data_vars="minimal",
+                compat="equals",
             )
 
             t = this_dataset["time"].to_numpy().copy()
