@@ -907,3 +907,68 @@ def test_boundary_conditions():
     # on a 10 by 10 grid, there are 8 by 8 (64) cells draining to the outlet node (5)
     # if boundary conditions are properly set
     testing.assert_array_equal(64, mg.at_node["drainage_area"][5])
+
+
+@pytest.mark.parametrize("level", (0.0, 100.0))
+@pytest.mark.parametrize(
+    "flow_metric, exponent",
+    (
+        ("D4", 1),
+        ("Dinf", 1),
+        ("Quinn", 1),
+        ("Freeman", 1.1),
+        ("Holmgren", 1),
+        ("Holmgren", 4),
+    ),
+)
+def test_flat_drains_to_open_boundary(flow_metric, exponent, level):
+    """All water on a filled flat must reach the open boundary."""
+    grid = RasterModelGrid((20, 20), xy_spacing=100.0)
+    grid.add_full("topographic__elevation", level, at="node")
+    PriorityFloodFlowRouter(
+        grid, flow_metric=flow_metric, exponent=exponent, runoff_rate=1.0
+    ).run_one_step()
+
+    outflow = grid.at_node["surface_water__discharge"][grid.boundary_nodes].sum()
+    assert outflow == pytest.approx(grid.area_of_cell.sum(), rel=1e-3)
+
+
+@pytest.mark.parametrize("level", (0.0, 1.0, 30.0))
+def test_proportions_on_flat(level):
+    """Tiny drops must give the same proportions as large ones."""
+    exponent = 3
+    grid = RasterModelGrid((20, 20), xy_spacing=100.0)
+    grid.add_full("topographic__elevation", level, at="node")
+    PriorityFloodFlowRouter(
+        grid, flow_metric="Holmgren", exponent=exponent
+    ).run_one_step()
+
+    neighbors = np.hstack(
+        (grid.adjacent_nodes_at_node, grid.diagonal_adjacent_nodes_at_node)
+    )[grid.core_nodes]
+    z = grid.at_node["depression_free_elevation"]
+    drop = np.maximum(z[grid.core_nodes, None] - z[neighbors], 0.0)
+    drop /= drop.max(axis=1, keepdims=True)
+    # Holmgren weights the slope with the contour length
+    drop[:, :4] *= 0.5
+    drop[:, 4:] *= 0.354 / np.sqrt(2.0)
+    expected = drop**exponent
+    expected /= expected.sum(axis=1, keepdims=True)
+
+    actual = grid.at_node["flow__receiver_proportions"][grid.core_nodes]
+    # Neighbors that are not receivers are marked with -1
+    testing.assert_allclose(np.maximum(actual, 0.0), expected, atol=1e-6)
+
+
+@pytest.mark.filterwarnings("error:overflow:RuntimeWarning")
+def test_flat_next_to_peak_and_missing_data():
+    """Peaks and nodes without data do not disturb the flow on a flat."""
+    grid = RasterModelGrid((20, 20), xy_spacing=100.0)
+    z = grid.add_zeros("topographic__elevation", at="node")
+    z[grid.nodes[5, 5]] = 100.0
+    z[grid.nodes[10:12, 10:12]] = -9999.0
+    PriorityFloodFlowRouter(grid, flow_metric="Quinn").run_one_step()
+
+    missing = grid.nodes[10:12, 10:12]
+    valid = np.setdiff1d(grid.core_nodes, missing)
+    assert not np.any(np.isin(grid.at_node["flow__receiver_node"][valid], missing))

@@ -1,0 +1,3 @@
+Fixed lost and wrong flow proportions of the `PriorityFloodFlowRouter` component
+for the Quinn, Freeman, and Holmgren flow metrics where the drops between nodes
+are tiny, such as on filled flats.
