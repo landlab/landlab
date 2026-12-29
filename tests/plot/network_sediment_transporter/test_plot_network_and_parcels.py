@@ -67,7 +67,7 @@ parcel_size_options = [
 )
 @pytest.mark.parametrize(
     ("l_opts", "pc_opts", "ps_opts"),
-    zip(link_color_options, parcel_color_options, parcel_size_options),
+    list(zip(link_color_options, parcel_color_options, parcel_size_options)),
 )
 def test_link_options(arg, l_opts, pc_opts, ps_opts, request):
     nst = request.getfixturevalue(arg)

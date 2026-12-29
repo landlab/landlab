@@ -488,10 +488,8 @@ def _imshowhs_grid_values(
     if isinstance(cmap, str):
         cmap = plt.colormaps[cmap]
 
-    if color_for_closed is not None:
-        cmap.set_bad(color=color_for_closed)
-    else:
-        cmap.set_bad(alpha=0.0)
+    bad_color = (0, 0, 0, 0) if color_for_closed is None else color_for_closed
+    cmap = cmap.with_extremes(bad=bad_color)
 
     values = values.reshape(grid.shape, copy=False)
 
@@ -566,11 +564,7 @@ def _imshowhs_grid_values(
             ima = ax1.imshow(rgb, extent=extent, **kwds)
 
         elif plot_type == "Hillshade":
-            cmap_gray = plt.colormaps["gray"]
-            if color_for_closed is not None:
-                cmap_gray.set_bad(color=color_for_closed)
-            else:
-                cmap_gray.set_bad(alpha=0.0)
+            cmap_gray = plt.colormaps["gray"].with_extremes(bad=bad_color)
             hs_values = ls.hillshade(values.data, vert_exag=ve, dx=dx, dy=dy)
             if color_for_closed is not None:
                 hs_values = np.ma.masked_where(values.mask, hs_values)
@@ -627,11 +621,7 @@ def _imshowhs_grid_values(
                 if vmax is not None:
                     kwds["vmax"] = vmax
 
-            cmap_gray = plt.colormaps["gray"]
-            if color_for_closed is not None:
-                cmap_gray.set_bad(color=color_for_closed)
-            else:
-                cmap_gray.set_bad(alpha=0.0)
+            cmap_gray = plt.colormaps["gray"].with_extremes(bad=bad_color)
 
             hs_values = ls.hillshade(values.data, vert_exag=ve, dx=dx, dy=dy)
             if color_for_closed is not None:

@@ -287,10 +287,8 @@ def _imshow_grid_values(
     if isinstance(cmap, str):
         cmap = plt.colormaps[cmap]
 
-    if color_for_closed is not None:
-        cmap.set_bad(color=color_for_closed)
-    else:
-        cmap.set_bad(alpha=0.0)
+    bad_color = (0, 0, 0, 0) if color_for_closed is None else color_for_closed
+    cmap = cmap.with_extremes(bad=bad_color)
 
     if isinstance(grid, RasterModelGrid):
         values = values.reshape(grid.shape)
