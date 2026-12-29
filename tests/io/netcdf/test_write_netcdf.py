@@ -5,13 +5,10 @@ import os
 
 import netCDF4 as nc
 import numpy as np
-import pytest
 from numpy.testing import assert_array_equal
 
 from landlab import RasterModelGrid
-from landlab.io.netcdf import NotRasterGridError
 from landlab.io.netcdf import write_netcdf
-from landlab.io.netcdf.read import _get_raster_spacing
 
 _TEST_DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 
@@ -210,64 +207,6 @@ def test_netcdf_write_names_keyword_as_none(tmpdir):
             )
 
         root.close()
-
-
-def test_2d_unit_spacing():
-    """Test write_netcdf with a 2D grid with unit spacing."""
-    x, y = np.meshgrid(np.arange(5.0), np.arange(4.0))
-
-    spacing = _get_raster_spacing((y, x))
-    assert spacing == 1.0
-
-
-def test_2d_non_unit_spacing():
-    """Test _get_raster_spacing with a 2D grid with non-unit spacing."""
-    x, y = np.meshgrid(np.arange(5.0) * 2, np.arange(4.0) * 2)
-
-    spacing = _get_raster_spacing((y, x))
-    assert spacing == 2.0
-
-
-def test_2d_uneven_spacing_axis_0():
-    """Test _get_raster_spacing with a 2D grid with uneven spacing in y."""
-    x, y = np.meshgrid(np.logspace(0.0, 2.0, num=5), np.arange(4.0))
-
-    with pytest.raises(NotRasterGridError):
-        _get_raster_spacing((y, x))
-
-
-def test_2d_uneven_spacing_axis_1():
-    """Test _get_raster_spacing with a 2D grid with uneven spacing in x."""
-    x, y = np.meshgrid(np.arange(4.0), np.logspace(0.0, 2.0, num=5))
-
-    with pytest.raises(NotRasterGridError):
-        _get_raster_spacing((y, x))
-
-
-def test_2d_switched_coords():
-    """Test _get_raster_spacing with a 2D grid when the spacing is switched."""
-    x, y = np.meshgrid(np.arange(5.0), np.arange(4.0))
-
-    spacing = _get_raster_spacing((x, y))
-    assert spacing == 0.0
-
-
-def test_1d_unit_spacing():
-    """Test _get_raster_spacing with a 1D grid with unit spacing."""
-    spacing = _get_raster_spacing((np.arange(5.0),))
-    assert spacing == 1.0
-
-
-def test_1d_non_unit_spacing():
-    """Test _get_raster_spacing with a 1D grid with non-unit spacing."""
-    spacing = _get_raster_spacing((np.arange(5.0) * 2,))
-    assert spacing == 2.0
-
-
-def test_1d_uneven_spacing():
-    """Test _get_raster_spacing with a 1D grid with uneven spacing in y."""
-    with pytest.raises(NotRasterGridError):
-        _get_raster_spacing((np.logspace(0.0, 2.0, num=5),))
 
 
 def test_netcdf_write_at_cells(tmpdir):

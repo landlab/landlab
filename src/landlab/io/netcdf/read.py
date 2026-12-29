@@ -9,151 +9,16 @@ Read netcdf
     ~read_netcdf
 """
 
-import contextlib
-
 import numpy as np
 import xarray as xr
 
 from landlab.io import MismatchGridDataSizeError
 from landlab.io import MismatchGridXYLowerLeft
 from landlab.io import MismatchGridXYSpacing
-from landlab.io.netcdf._constants import _AXIS_COORDINATE_NAMES
-from landlab.io.netcdf._constants import _AXIS_DIMENSION_NAMES
-from landlab.io.netcdf._constants import _COORDINATE_NAMES
 from landlab.io.netcdf.errors import NotRasterGridError
 from landlab.utils import add_halo
 
-
-def _length_of_axis_dimension(root, axis_name):
-    """Get the size of an axis by axis name.
-
-    Parameters
-    ----------
-    root : netcdf_file
-        A NetCDF object.
-    axis_name : str
-        Name of the axis in the NetCDF file.
-
-    Returns
-    -------
-    int
-        Size of the dimension.
-    """
-    try:
-        return len(root.dimensions[axis_name])
-    except TypeError:
-        return root.dimensions[axis_name]
-
-
-def _read_netcdf_grid_shape(root):
-    """Get the shape of a raster grid.
-
-    Parameters
-    ----------
-    root : netcdf_file
-        A NetCDF object.
-
-    Returns
-    -------
-    (rows, columns)
-        Shape of the grid.
-    """
-    shape = []
-    for axis_name in _AXIS_DIMENSION_NAMES:
-        with contextlib.suppress(KeyError):
-            shape.append(_length_of_axis_dimension(root, axis_name))
-    return tuple(shape)
-
-
-def _read_netcdf_coordinate_values(root):
-    """Get arrays of coordinates for grid points.
-
-    Parameters
-    ----------
-    root : netcdf_file
-        A NetCDF file.
-
-    Returns
-    -------
-    tuple of ndarray
-        Node coordinates for each dimension.
-    """
-    values = []
-    for coordinate_name in _AXIS_COORDINATE_NAMES:
-        with contextlib.suppress(KeyError):
-            values.append(root.variables[coordinate_name][:].copy())
-    return tuple(values)
-
-
-def _read_netcdf_coordinate_units(root):
-    """Get units for coordinate values.
-
-    Parameters
-    ----------
-    root : netcdf_file
-        A NetCDF file.
-
-    Returns
-    -------
-    tuple of str
-        Units for each coordinate.
-    """
-    units = []
-    for coordinate_name in _AXIS_COORDINATE_NAMES:
-        with contextlib.suppress(KeyError):
-            units.append(root.variables[coordinate_name].units)
-    return tuple(units)
-
-
-def _read_netcdf_structured_grid(root):
-    """Get node coordinates for a structured grid.
-
-    Parameters
-    ----------
-    root : netcdf_file
-        A NetCDF file.
-
-    Returns
-    -------
-    tuple of ndarray
-        Node coordinates for each dimension reshaped to match the shape
-        of the grid.
-    """
-    shape = _read_netcdf_grid_shape(root)
-    coordinates = _read_netcdf_coordinate_values(root)
-
-    for coordinate in coordinates:
-        coordinate.shape = shape
-
-    return coordinates
-
-
-def _read_netcdf_raster_structured_grid(root):
-    """Get node coordinates for a structured grid written as a raster.
-
-    Parameters
-    ----------
-    root : netcdf_file
-        A NetCDF file.
-
-    Returns
-    -------
-    tuple of ndarray
-        Node coordinates for each dimension reshaped to match the shape
-        of the grid.
-    """
-    shape = _read_netcdf_grid_shape(root)
-    coordinates = _read_netcdf_coordinate_values(root)
-
-    if len(coordinates) != 2:
-        assert ValueError("Rasters must have only two spatial coordinate dimensions")
-    else:
-        coordinates = np.meshgrid(coordinates[0], coordinates[1], indexing="ij")
-
-    for coordinate in coordinates:
-        coordinate.shape = shape
-
-    return coordinates
+_COORDINATE_NAMES = {"z", "y", "x", "t"}
 
 
 def _read_netcdf_structured_data(root):
@@ -198,33 +63,6 @@ def _read_netcdf_structured_data(root):
             for att in var._attributes:
                 grid_mapping_dict[att] = getattr(grid_mapping_variable, att)
     return fields, grid_mapping_dict
-
-
-def _get_raster_spacing(coords):
-    """Get the row and column spacing of a raster grid.
-
-    Parameters
-    ----------
-    root : netcdf_file
-        A NetCDF object.
-
-    Returns
-    -------
-    (dy, dx)
-        Spacing of grid rows and columns.
-    """
-    spacing = np.empty(len(coords), dtype=np.float64)
-
-    for axis, coord in enumerate(coords):
-        coord_spacing = np.diff(coord, axis=axis)
-        if not np.all(coord_spacing == coord_spacing.flat[0]):
-            raise NotRasterGridError()
-        spacing[axis] = coord_spacing.flat[0]
-
-    if not np.all(spacing == spacing[0]):
-        raise NotRasterGridError()
-
-    return spacing[0]
 
 
 def read_netcdf(
