@@ -1,0 +1,2 @@
+Fixed the net longwave radiation, the sunset hour angle and the length of the year
+in the *PriestleyTaylor* method of `PotentialEvapotranspiration`.
