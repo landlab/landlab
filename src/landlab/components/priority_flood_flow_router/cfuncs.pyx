@@ -28,7 +28,8 @@ cpdef _D8_flowDir(
     """
     Calculate D8 flow dirs
     """
-    cdef int idx, i
+    cdef int idx, i, j
+    cdef double sqrt2 = np.sqrt(2)
 
     # for i in range(0,r*c):
     for i in activeCores:
@@ -42,33 +43,17 @@ cpdef _D8_flowDir(
         ngb[7] = i -c + 1
 
         # Differences after filling can be very small, *1e3 to exaggerate those
-        # Set to -1 at boundaries (active cell ==0)
+        # Set to -1 at boundaries (active cell ==0). Don't mix the -1 into the
+        # other differences because it would round the smallest ones to zero.
         # If cells have equal slopes, the flow will be directed following
         # Landlab rotational ordening going first to cardial, then to diagonal cells
-        el_d[0] = (
-            el_dep_free[i] - el_dep_free[i + 1]
-        ) * 1e3 * activeCells[i + 1]- 1 + activeCells[i + 1]
-        el_d[1] = (
-            el_dep_free[i] - el_dep_free[i + c]
-        ) * 1e3 * activeCells[i + c] - 1 + activeCells[i + c]
-        el_d[2] = (
-            el_dep_free[i] - el_dep_free[i -1]
-        ) * 1e3 * activeCells[i - 1] - 1 + activeCells[i - 1]
-        el_d[3] = (
-            el_dep_free[i] - el_dep_free[i - c]
-        ) * 1e3 * activeCells[i - c] - 1 + activeCells[i - c]
-        el_d[4] = (
-            el_dep_free[i] - el_dep_free[i + c + 1]
-        ) * 1e3 / np.sqrt(2) * activeCells[i + c + 1] - 1 + activeCells[i + c + 1]
-        el_d[5] = (
-            el_dep_free[i] - el_dep_free[i + c - 1]
-        ) * 1e3 / np.sqrt(2) * activeCells[i + c - 1] - 1 + activeCells[i + c - 1]
-        el_d[6] = (
-            el_dep_free[i] - el_dep_free[i - c - 1]
-        ) * 1e3 / np.sqrt(2) * activeCells[i - c - 1] - 1 + activeCells[i - c - 1]
-        el_d[7] = (
-            el_dep_free[i] - el_dep_free[i - c + 1]
-        ) * 1e3 / np.sqrt(2) * activeCells[i - c + 1] - 1 + activeCells[i - c + 1]
+        for j in range(8):
+            if activeCells[ngb[j]] == 0:
+                el_d[j] = -1
+            elif j < 4:
+                el_d[j] = (el_dep_free[i] - el_dep_free[ngb[j]]) * 1e3
+            else:
+                el_d[j] = (el_dep_free[i] - el_dep_free[ngb[j]]) * 1e3 / sqrt2
 
         # check to see if pixel is not a lake, if a lake, drain to itself
         if np.max(el_d) >= 0:
