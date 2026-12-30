@@ -1,10 +1,22 @@
 import numpy as np
+import pytest
 from numpy.testing import assert_array_equal
 
 from landlab.components.flow_accum import find_drainage_area_and_discharge
+from landlab.components.flow_accum import make_ordered_node_array
 from landlab.components.flow_accum.flow_accum_to_n import (
     find_drainage_area_and_discharge_to_n,
 )
+
+
+def test_ordered_nodes_with_donor_counts():
+    order = make_ordered_node_array([2, 2, 2, 0], nd=[1, 0, 3, 0])
+    assert_array_equal(order, [2, 0, 3, 1])
+
+
+def test_ordered_nodes_with_closed_loop():
+    with pytest.raises(ValueError, match="closed loop"):
+        make_ordered_node_array([0, 2, 1])
 
 
 def test_boundary_to_n():

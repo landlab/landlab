@@ -25,122 +25,81 @@ If you simply want the ordered list by itself, use::
 Created: GT Nov 2013
 """
 
-import numpy
+import numpy as np
+from numpy.typing import ArrayLike
+from numpy.typing import NDArray
 
 from landlab.core.utils import as_id_array
+from landlab.core.utils import require_id_array
 
 from .cfuncs import _accumulate_bw
-from .cfuncs import _add_to_stack
 from .cfuncs import _make_donors
+from .cfuncs import _make_ordered_node_array
 
 
-class _DrainageStack:
-    """Implements Braun & Willett's add_to_stack function.
+def _make_number_of_donors_array(receivers: ArrayLike) -> NDArray:
+    """Count the donors of each node.
 
-    The _DrainageStack() class implements Braun & Willett's add_to_stack
-    function (as a method) and also keeps track of the counter (j) and
-    the stack (s). It is used by the make_ordered_node_array() function.
-    """
-
-    def __init__(self, delta, D):
-        """Initializes the _Drainage_Stack class.
-
-        Initializes the index counter j to zero, creates the stack array
-        s, and stores references to delta and D.
-        """
-        self.j = 0
-        self.s = numpy.zeros(len(D), dtype=int)
-        self.delta = delta
-        self.D = D
-
-    def add_to_stack(self, node):
-        """Adds *node* to the stack and increments the current index (j).
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> from landlab.components.flow_accum.flow_accum_bw import _DrainageStack
-        >>> delta = np.array([0, 0, 2, 2, 2, 6, 7, 9, 10, 10, 10])
-        >>> D = np.array([0, 2, 1, 4, 5, 7, 6, 3, 8, 9])
-        >>> ds = _DrainageStack(delta, D)
-        >>> ds.add_to_stack(4)
-        >>> ds.s
-        array([4, 1, 0, 2, 5, 6, 3, 8, 7, 9])
-        """
-        # we invoke cython here to attempt to suppress Python's RecursionLimit
-        self.j = _add_to_stack(node, self.j, self.s, self.delta, self.D)
-
-
-def _make_number_of_donors_array(r):
-    """Number of donors for each node.
-
-    Creates and returns an array containing the number of donors for each node.
+    A node that receives its own flow counts itself as a donor.
 
     Parameters
     ----------
-    r : ndarray
-        ID of receiver for each node.
-
-    Returns
-    -------
-    ndarray
-        Number of donors for each node.
-
-    Examples
-    --------
-    The example below is from Braun and Willett (2012); nd corresponds to their
-    d_i in Table 1.
-
-    >>> import numpy as np
-    >>> from landlab.components.flow_accum.flow_accum_bw import (
-    ...     _make_number_of_donors_array,
-    ... )
-    >>> r = np.array([2, 5, 2, 7, 5, 5, 6, 5, 7, 8]) - 1
-    >>> nd = _make_number_of_donors_array(r)
-    >>> nd
-    array([0, 2, 0, 0, 4, 1, 2, 1, 0, 0])
-    """
-    nd = numpy.zeros(r.size, dtype=int)
-    max_index = numpy.max(r)
-    nd[: (max_index + 1)] = numpy.bincount(r)
-    return nd
-
-
-def _make_delta_array(nd):
-    r"""
-    Delta array.
-
-    Creates and returns the "delta" array, which is a list containing, for each
-    node, the array index where that node's donor list begins.
-
-    Parameters
-    ----------
-    nd : ndarray of int
-        Number of donors for each node
+    receivers : array_like of int
+        One-dimensional array of receiver node IDs, one per node.
 
     Returns
     -------
     ndarray of int
-        Delta array
+        Number of donors at each node, including zeros for nodes with no donors.
 
     Examples
     --------
-    The example below is from Braun and Willett (2012), and represents
-    \delta_i in their Table 1. Here, the numbers are all one less than in their
-    table because here we number indices from 0 rather than 1.
+    The donor counts correspond to the values of ``d_i`` in Table 1 of
+    Braun and Willett (2012).
 
-    >>> import numpy as np
+    >>> from landlab.components.flow_accum.flow_accum_bw import (
+    ...     _make_number_of_donors_array,
+    ... )
+    >>> receivers = [1, 4, 1, 6, 4, 4, 5, 4, 6, 7]
+    >>> _make_number_of_donors_array(receivers)
+    array([0, 2, 0, 0, 4, 1, 2, 1, 0, 0])
+    """
+    return np.bincount(receivers, minlength=len(receivers))
+
+
+def _make_delta_array(donors_per_node: ArrayLike) -> NDArray:
+    """Calculate offsets into the array of donor node IDs.
+
+    The donors of node ``i`` are contained in the slice
+    ``donors[offsets[i] : offsets[i + 1]]``.
+
+    Parameters
+    ----------
+    donors_per_node : array_like of int
+        Number of donors for each node.
+
+    Returns
+    -------
+    ndarray of int
+        One offset per node followed by a final offset equal to the total
+        number of donors.
+
+    Notes
+    -----
+    These offsets correspond to 𝛿ᵢ in Table 1 of Braun and
+    Willett (2012), adjusted for zero-based indexing.
+
+    Examples
+    --------
     >>> from landlab.components.flow_accum.flow_accum_bw import _make_delta_array
-    >>> nd = np.array([0, 2, 0, 0, 4, 1, 2, 1, 0, 0])
-    >>> delta = _make_delta_array(nd)
-    >>> delta
+    >>> donors_per_node = [0, 2, 0, 0, 4, 1, 2, 1, 0, 0]
+    >>> _make_delta_array(donors_per_node)
     array([ 0,  0,  2,  2,  2,  6,  7,  9, 10, 10, 10])
     """
-    np = len(nd)
-    delta = numpy.zeros(np + 1, dtype=int)
-    delta.fill(np)
-    delta[-2::-1] -= numpy.cumsum(nd[::-1])
-    return delta
+    offsets = np.empty(len(donors_per_node) + 1, dtype=np.intp)
+    offsets[0] = 0
+    np.cumsum(donors_per_node, out=offsets[1:])
+    return offsets
 
 
 def _make_array_of_donors(r, delta):
@@ -163,47 +122,86 @@ def _make_array_of_donors(r, delta):
     >>> D
     array([0, 2, 1, 4, 5, 7, 6, 3, 8, 9])
     """
-    np = len(r)
-    w = numpy.zeros(np, dtype=r.dtype)
-    D = numpy.zeros(np, dtype=r.dtype)
+    n_points = len(r)
+    w = np.zeros(n_points, dtype=r.dtype)
+    D = np.zeros(n_points, dtype=r.dtype)
 
-    _make_donors(np, w, D, delta, r)
+    _make_donors(n_points, w, D, delta, r)
 
     return D
 
 
-def make_ordered_node_array(receiver_nodes, nd=None, delta=None, D=None):
-    """Create an array of node IDs that is arranged in order from.
+def make_ordered_node_array(
+    receiver_nodes: ArrayLike,
+    nd: ArrayLike | None = None,
+    delta: ArrayLike | None = None,
+    D: ArrayLike | None = None,
+) -> NDArray:
+    """Order nodes from downstream to upstream.
 
-    Creates and returns an array of node IDs that is arranged in order from
-    downstream to upstream.
+    Each node precedes all nodes that drain to it. The nodes in each
+    drainage basin form a contiguous block beginning with the outlet.
 
-    The lack of a leading underscore is meant to signal that this operation
-    could be useful outside of this module!
+    Parameters
+    ----------
+    receiver_nodes : array_like of int
+        Receiver node ID for each node. Each flow path must end at a node
+        that receives its own flow.
+    nd : array_like of int, optional
+        Number of donors per node, counting self-receiving nodes as their
+        own donors. Used to compute ``delta`` only if ``delta`` is omitted.
+    delta : array_like of int, optional
+        Offsets into ``D``, one per node followed by the total donor count.
+        If omitted, the offsets are computed from the donor counts.
+    D : array_like of int, optional
+        Donor node IDs grouped by receiver. The donors of node ``i`` occupy
+        the slice ``D[delta[i] : delta[i + 1]]``. If omitted, the donor IDs
+        are computed from ``receiver_nodes`` and ``delta``.
+
+    Returns
+    -------
+    ndarray of int
+        Each node ID exactly once, in downstream-to-upstream order.
 
     Examples
     --------
-    >>> import numpy as np
     >>> from landlab.components.flow_accum import make_ordered_node_array
-    >>> r = np.array([2, 5, 2, 7, 5, 5, 6, 5, 7, 8]) - 1
-    >>> s = make_ordered_node_array(r)
-    >>> s
+    >>> receivers = [1, 4, 1, 6, 4, 4, 5, 4, 6, 7]
+    >>> make_ordered_node_array(receivers)
     array([4, 1, 0, 2, 5, 6, 3, 8, 7, 9])
     """
-    node_id = numpy.arange(receiver_nodes.size)
-    baselevel_nodes = numpy.where(node_id == receiver_nodes)[0]
-    if nd is None:
-        nd = _make_number_of_donors_array(receiver_nodes)
+    n_nodes = len(receiver_nodes)
+
+    require_id_array(
+        receiver_nodes,
+        shape=(n_nodes,),
+        max_id=n_nodes - 1,
+        bad_id=None,
+        name="receiver_nodes",
+    )
+    receiver_nodes = np.ascontiguousarray(receiver_nodes, dtype=np.intp)
+
     if delta is None:
+        if nd is None:
+            nd = _make_number_of_donors_array(receiver_nodes)
         delta = _make_delta_array(nd)
+    else:
+        require_id_array(
+            delta, shape=(n_nodes + 1,), max_id=n_nodes, bad_id=None, name="delta"
+        )
+        delta = np.ascontiguousarray(delta, dtype=np.intp)
+
     if D is None:
         D = _make_array_of_donors(receiver_nodes, delta)
-    dstack = _DrainageStack(delta, D)
-    add_it = dstack.add_to_stack
-    for k in baselevel_nodes:
-        add_it(k)  # don't think this is a bottleneck, so no C++
+    else:
+        require_id_array(D, shape=(n_nodes,), max_id=n_nodes - 1, bad_id=None, name="D")
+        D = np.ascontiguousarray(D, dtype=np.intp)
 
-    return dstack.s
+    order = np.empty(n_nodes, dtype=np.intp)
+
+    _make_ordered_node_array(receiver_nodes, delta, D, order)
+
+    return order
 
 
 def find_drainage_area_and_discharge(
@@ -262,7 +260,7 @@ def find_drainage_area_and_discharge(
     # out as the area of the cell in question, then (unless the cell has no
     # donors) grows from there. Discharge starts out as the cell's local runoff
     # rate times the cell's surface area.
-    drainage_area = numpy.full(n_points, node_cell_area, dtype=float)
+    drainage_area = np.full(n_points, node_cell_area, dtype=float)
     discharge = drainage_area * runoff
 
     # Optionally zero out drainage area and discharge at boundary nodes
@@ -401,7 +399,7 @@ def find_drainage_area_and_discharge_lossy(
     # out as the area of the cell in question, then (unless the cell has no
     # donors) grows from there. Discharge starts out as the cell's local runoff
     # rate times the cell's surface area.
-    drainage_area = numpy.full(n_points, node_cell_area, dtype=float)
+    drainage_area = np.full(n_points, node_cell_area, dtype=float)
     discharge = drainage_area * runoff
     # note no loss occurs at a node until the water actually moves along a link
 
@@ -418,7 +416,7 @@ def find_drainage_area_and_discharge_lossy(
         lrec = link_to_receiver[donor]
         if donor != recvr:
             drainage_area[recvr] += drainage_area[donor]
-            discharge_remaining = numpy.clip(
+            discharge_remaining = np.clip(
                 loss_function(discharge[donor], donor, lrec, grid), 0.0, float("inf")
             )
             grid.at_node["surface_water__discharge_loss"][donor] = (
