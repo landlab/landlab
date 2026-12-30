@@ -49,3 +49,16 @@ def test_boundary_bw():
     a, q = find_drainage_area_and_discharge(s, r, boundary_nodes=[0])
     true_a = np.array([0.0, 2.0, 1.0, 1.0, 9.0, 4.0, 3.0, 2.0, 1.0, 1.0])
     assert_array_equal(a, true_a)
+
+
+def test_split_flow_preserves_receiver_proportions():
+    receivers = np.array([[0, -1], [1, -1], [0, 1]])
+    proportions = np.array([[1.0, 0.0], [1.0, 0.0], [1.0 / 3.0, 2.0 / 3.0]])
+    drainage, discharge = find_drainage_area_and_discharge_to_n(
+        np.array([0, 1, 2]),
+        receivers,
+        proportions,
+        node_cell_area=np.array([0.3, 0.7, 3.0]),
+    )
+    assert_array_equal(drainage, [1.3, 2.7, 3.0])
+    assert_array_equal(discharge, drainage)
