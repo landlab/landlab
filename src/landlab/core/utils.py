@@ -30,6 +30,7 @@ import shutil
 
 import numpy as np
 from numpy.typing import ArrayLike
+from requireit import ValidationError
 from requireit import require_array
 from requireit import require_between
 
@@ -48,8 +49,10 @@ def require_id_array(
 
     Parameters
     ----------
-    array : array_like of int
-        Array of element IDs to validate.
+    array : array_like
+        Array of element IDs to validate. The converted array must have an
+        integer dtype when nonempty. Empty inputs must be usable as indices
+        into a one-dimensional NumPy array.
     shape : tuple of int, str, or None, optional
         Required array shape.
     max_id : int, optional
@@ -64,12 +67,28 @@ def require_id_array(
     -------
     array_like
         The original input, unchanged.
+
+    Notes
+    -----
+    NumPy accepts ``[]`` as an index even though ``np.asarray([])`` infers a
+    floating-point dtype. An empty NumPy array with a floating-point dtype
+    raises an indexing error. For zero-size inputs, the validator checks the
+    converted array's shape and tries indexing with the original input so
+    that both cases follow NumPy's indexing rules.
     """
     name = name or "array"
 
     _array = np.asarray(array)
 
-    require_array(_array, shape=shape, dtype=np.integer, name=name)
+    require_array(
+        _array, shape=shape, dtype=np.integer if _array.size else None, name=name
+    )
+
+    if _array.size == 0:
+        try:
+            _array = np.empty(0, dtype=np.intp)[array,]
+        except IndexError as exc:
+            raise ValidationError(f"{name} must be a valid NumPy index") from exc
 
     if bad_id is None:
         require_between(_array, a_min=0, a_max=max_id, name=name)

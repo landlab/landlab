@@ -1,3 +1,5 @@
+from array import array as typed_array
+
 import numpy as np
 import pytest
 from requireit import ValidationError
@@ -38,5 +40,35 @@ def test_require_id_array_with_shape():
         require_id_array([1, 2, 3], shape=("n", 3))
 
 
-def test_require_id_array_empty():
-    require_id_array(np.array([], dtype=int))
+@pytest.mark.parametrize(
+    "array",
+    (
+        [],
+        (),
+        range(0),
+        np.array([], dtype=int),
+        np.array([], dtype=bool),
+        typed_array("d"),
+    ),
+    ids=("list", "tuple", "range", "int-array", "bool-array", "float-buffer"),
+)
+def test_require_id_array_empty(array):
+    indices = require_id_array(array)
+    assert indices is array
+    values = np.arange(3)
+    assert values[indices,].shape == (0,)
+
+
+def test_require_id_array_empty_float_array():
+    with pytest.raises(ValidationError, match="^array must be a valid NumPy index"):
+        require_id_array(np.array([], dtype=float))
+
+
+@pytest.mark.parametrize("array", ([[], []], [np.array([]), np.array([])]))
+def test_require_id_array_empty_with_shape(array):
+    indices = require_id_array(array, shape=(2, 0))
+    assert indices is array
+    values = np.arange(3)
+    assert values[indices,].shape == (2, 0)
+    with pytest.raises(ValidationError, match="^array must have shape"):
+        require_id_array(array, shape=(0, 2))
