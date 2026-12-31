@@ -1,0 +1,2 @@
+Fixed `CellLabCTSModel.update_component_data` scheduling new transition
+events from time zero instead of the current model time.

@@ -497,6 +497,7 @@ cpdef push_transitions_to_event_queue(
     cython.floating [:] next_update,
     id_t [:] next_trn_id,
     PriorityQueue priority_queue,
+    double current_time=0.0,
 ):
     """
     Initializes the event queue by creating transition events for each
@@ -509,7 +510,7 @@ cpdef push_transitions_to_event_queue(
         i = active_links[j]
         if n_trn[link_state[i]] > 0:
             (ev_time, this_trn_id) = get_next_event_new(
-                i, link_state[i], 0.0, n_trn, trn_id, trn_rate
+                i, link_state[i], current_time, n_trn, trn_id, trn_rate
             )
             priority_queue.push(i, ev_time)
             next_update[i] = ev_time
