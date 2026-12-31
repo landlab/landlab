@@ -1,0 +1,5 @@
+
+Fixed an error in {func}`~landlab.grid.divergence.calc_flux_div_at_node` and related
+divergence functions that gave some fluxes the wrong sign on radial, Voronoi,
+framed Voronoi, and some hex grids. Diffusion on these grids no longer creates
+spurious highs and lows.

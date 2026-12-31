@@ -233,6 +233,18 @@ def calc_net_flux_at_node(grid, unit_flux_at_links, out=None):
     return out
 
 
+def _get_faces_at_cell_in_link_order(grid):
+    """Get the faces of each cell in the order of its node's links.
+
+    The columns match those of ``links_at_node`` and ``link_dirs_at_node``. This
+    is not always true for ``faces_at_cell``, whose faces are sorted separately.
+    Entries are -1 where there is no link, or where a link does not cross a face.
+    """
+    # The extra item is what a missing link, which has an index of -1, refers to.
+    face_at_link = np.append(grid.face_at_link, -1)
+    return face_at_link[grid.links_at_node[grid.node_at_cell]]
+
+
 @use_field_name_or_array("face")
 def _calc_net_face_flux_at_cell(grid, unit_flux_at_faces, out=None):
     """Calculate net face fluxes at cells.
@@ -296,9 +308,9 @@ def _calc_net_face_flux_at_cell(grid, unit_flux_at_faces, out=None):
     """
     if out is None:
         out = grid.empty(at="cell")
-    total_flux = unit_flux_at_faces * grid.length_of_face
+    total_flux = np.append(unit_flux_at_faces * grid.length_of_face, 0.0)
     out = np.zeros(grid.number_of_cells)
-    fac = grid.faces_at_cell
+    fac = _get_faces_at_cell_in_link_order(grid)
     for c in range(grid.link_dirs_at_node.shape[1]):
         out -= total_flux[fac[:, c]] * grid.link_dirs_at_node[grid.node_at_cell, c]
     return out
@@ -411,9 +423,9 @@ def _calc_net_active_face_flux_at_cell(grid, unit_flux_at_faces, out=None):
     """
     if out is None:
         out = grid.empty(at="cell")
-    total_flux = unit_flux_at_faces * grid.length_of_face
+    total_flux = np.append(unit_flux_at_faces * grid.length_of_face, 0.0)
     out = np.zeros(grid.number_of_cells)
-    fac = grid.faces_at_cell
+    fac = _get_faces_at_cell_in_link_order(grid)
     for c in range(grid.active_link_dirs_at_node.shape[1]):
         out -= (
             total_flux[fac[:, c]] * grid.active_link_dirs_at_node[grid.node_at_cell, c]
