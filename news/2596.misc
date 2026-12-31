@@ -1,0 +1,3 @@
+Improved the performance and reduced the memory requirements of
+`make_ordered_node_array`, particularly for drainage networks with
+many pits.

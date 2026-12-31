@@ -7,29 +7,61 @@ ctypedef fused id_t:
 
 
 @cython.boundscheck(False)
-cpdef _add_to_stack(
-    long l,
-    long j,
-    id_t [:] s,
-    id_t [:] delta,
-    id_t [:] donors,
+@cython.wraparound(False)
+cdef Py_ssize_t _add_to_stack(
+    Py_ssize_t node,
+    Py_ssize_t index,
+    id_t [::1] order,
+    const id_t [::1] offsets,
+    const id_t [::1] donors,
+) noexcept nogil:
+    """Write node and its upstream subtree into order starting at index.
+
+    Visit donors in their stored order, skipping the node itself.
+    Return the next unused index in order.
+    """
+    cdef Py_ssize_t i
+    cdef Py_ssize_t donor
+
+    order[index] = node
+    index += 1
+
+    for i in range(offsets[node], offsets[node + 1]):
+        donor = donors[i]
+        if donor != node:
+            index = _add_to_stack(
+                donor, index, order, offsets, donors
+            )
+
+    return index
+
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+def _make_ordered_node_array(
+    const id_t [::1] receivers,
+    const id_t [::1] offsets,
+    const id_t [::1] donors,
+    id_t [::1] order,
 ):
+    """Fill order with node IDs from downstream to upstream.
+
+    Visit self-receiving nodes in ascending ID order and traverse each
+    basin depth first. Raise ValueError if a cycle leaves nodes unvisited.
     """
-    Adds node l to the stack and increments the current index (j).
-    """
-    cdef int m, n, delta_l, delta_lplus1
+    cdef Py_ssize_t node
+    cdef Py_ssize_t index = 0
+    cdef Py_ssize_t n_nodes = len(receivers)
 
-    s[j] = l
-    j += 1
-    delta_l = delta[l]
-    delta_lplus1 = delta[l+1]
+    with nogil:
+        for node in range(n_nodes):
+            if receivers[node] == node:
+                index = _add_to_stack(
+                    node, index, order, offsets, donors
+                )
 
-    for n in range(delta_l, delta_lplus1):
-        m = donors[n]
-        if m != l:
-            j = _add_to_stack(m, j, s, delta, donors)
-
-    return j
+    if index != n_nodes:
+        raise ValueError("receivers contain a closed loop")
 
 
 @cython.boundscheck(False)
@@ -101,8 +133,8 @@ cpdef _make_donors(
     long size,
     id_t [:] w,
     id_t [:] D,
-    id_t [:] delta,
-    id_t [:] r,
+    const id_t [:] delta,
+    const id_t [:] r,
 ):
     """Determines number of donors"""
     cdef int ri, i
