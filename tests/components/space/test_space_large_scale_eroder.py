@@ -1467,3 +1467,61 @@ def test_MassBalance_lower_pore_density():
         np.testing.assert_almost_equal(
             H[mg.core_nodes], soil_new_calc[mg.core_nodes], decimal=8
         )
+
+
+@pytest.mark.parametrize("dry_nodes", ([6, 7, 8, 11, 12, 13], [6, 11]))
+def test_outflux_is_zero_without_discharge(dry_nodes):
+    """Check that nodes that fall dry do not keep their previous outflux."""
+    grid = RasterModelGrid((4, 5), xy_spacing=100.0)
+    grid.set_closed_boundaries_at_grid_edges(True, True, True, False)
+    soil = grid.add_full("soil__depth", 0.5, at="node")
+    bedrock = grid.add_field("bedrock__elevation", 0.01 * grid.y_of_node, at="node")
+    grid.add_field("topographic__elevation", bedrock + soil, at="node")
+    runoff = grid.add_ones("water__unit_flux_in", at="node")
+
+    fa = FlowAccumulator(grid, flow_director="D4")
+    sp = SpaceLargeScaleEroder(grid, K_sed=0.01, K_br=0.001)
+    outflux = grid.at_node["sediment__outflux"]
+
+    fa.run_one_step()
+    sp.run_one_step(dt=1.0)
+    assert np.all(outflux[grid.core_nodes] > 0.0)
+
+    runoff[dry_nodes] = 0.0
+    fa.run_one_step()
+    sp.run_one_step(dt=1.0)
+
+    is_dry = np.isin(grid.core_nodes, dry_nodes)
+    assert np.all(outflux[grid.core_nodes][is_dry] == 0.0)
+    assert np.all(outflux[grid.core_nodes][~is_dry] > 0.0)
+    assert grid.at_node["sediment__outflux"] is outflux
+
+
+def test_sediment_at_boundary_nodes_is_reported_as_influx():
+    """Check that boundary nodes get the sediment as influx and have no outflux."""
+    grid = RasterModelGrid((4, 5), xy_spacing=100.0)
+    grid.set_closed_boundaries_at_grid_edges(True, True, True, False)
+    soil = grid.add_full("soil__depth", 0.5, at="node")
+    bedrock = grid.add_field("bedrock__elevation", 0.01 * grid.y_of_node, at="node")
+    grid.add_field("topographic__elevation", bedrock + soil, at="node")
+
+    fa = FlowAccumulator(grid, flow_director="D4")
+    sp = SpaceLargeScaleEroder(grid, K_sed=0.01, K_br=0.001)
+    outflux = grid.at_node["sediment__outflux"]
+    outflux[grid.boundary_nodes] = 42.0
+
+    fa.run_one_step()
+    sp.run_one_step(dt=1.0)
+
+    received = np.bincount(
+        grid.at_node["flow__receiver_node"],
+        weights=outflux,
+        minlength=grid.number_of_nodes,
+    )
+    influx = grid.at_node["sediment__influx"]
+
+    assert np.all(outflux[grid.boundary_nodes] == 0.0)
+    assert np.sum(influx[grid.boundary_nodes]) > 0.0
+    np.testing.assert_allclose(
+        influx[grid.boundary_nodes], received[grid.boundary_nodes]
+    )
