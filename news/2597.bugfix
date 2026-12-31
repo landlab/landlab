@@ -1,0 +1,2 @@
+Fixed {func}`~landlab.core.utils.require_id_array` to accept
+empty inputs that *NumPy* accepts as indices, such as `[]` and (`)`.
