@@ -572,7 +572,7 @@ def _select_identifiers(
         selected = {
             f"{oldest_python}-manylinux_x86_64",
             f"{newest_python}-manylinux_x86_64",
-            f"{python}-macosx_arm64",
+            f"{python}-macosx_x86_64",
             f"{python}-win_amd64",
         }
     elif mode == "release":
