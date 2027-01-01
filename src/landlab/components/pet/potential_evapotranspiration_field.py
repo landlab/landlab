@@ -188,7 +188,7 @@ class PotentialEvapotranspiration(Component):
         solar_const: float, optional
             Solar constant (W/m^2).
         latitude: float, optional
-            Latitude (radians).
+            Latitude (degrees).
         elevation_of_measurement: float, optional
             Elevation at which measurement was taken (m).
         adjustment_coeff: float, optional
@@ -379,22 +379,15 @@ class PotentialEvapotranspiration(Component):
 
         # Solar Declination Angle - ASCE-EWRI Task Committee Report,
         # Jan-2005 - Eqn 24,(51)
-        self._sdecl = 0.409 * np.sin(((np.pi / 180.0) * self._J) - 1.39)
+        self._sdecl = 0.409 * np.sin(((2.0 * np.pi / 365.0) * self._J) - 1.39)
 
         # Inverse Relative Distance Factor - ASCE-EWRI Task Committee Report,
         # Jan-2005 - Eqn 23,(50)
-        self._dr = 1 + (0.033 * np.cos(np.pi / 180.0 * self._J))
+        self._dr = 1 + (0.033 * np.cos(2.0 * np.pi / 365.0 * self._J))
 
-        # To calculate ws - ASCE-EWRI Task Committee Report,
-        # Jan-2005 - Eqn 29,(61)
-        self._x = 1.0 - (((np.tan(self._phi)) ** 2.0) * (np.tan(self._sdecl) ** 2.0))
-        if self._x <= 0:
-            self._x = 0.00001
-            # Sunset Hour Angle - ASCE-EWRI Task Committee Report,
-            # Jan-2005 - Eqn 28,(60)
-        self._ws = (np.pi / 2.0) - np.arctan(
-            (-1 * np.tan(self._phi) * np.tan(self._sdecl)) / (self._x**2.0)
-        )
+        # Sunset Hour Angle - ASCE-EWRI Task Committee Report,
+        # Jan-2005 - Eqn (59). The limits stand for polar night and polar day.
+        self._ws = np.arccos(np.clip(-np.tan(self._phi) * np.tan(self._sdecl), -1, 1))
 
         # Extraterrestrial radmodel.docx - ASCE-EWRI Task Committee Report,
         # Jan-2005 - Eqn 21, (48)
@@ -440,11 +433,8 @@ class PotentialEvapotranspiration(Component):
         self._Rnl = (
             self._sigma
             * self._fcd
-            * (
-                0.34
-                - (0.14 * np.sqrt(self._ea))
-                * (((Tmax + 273.16) ** 4.0 + (Tmin + 273.16) ** 4.0) / 2.0)
-            )
+            * (0.34 - (0.14 * np.sqrt(self._ea)))
+            * (((Tmax + 273.16) ** 4.0 + (Tmin + 273.16) ** 4.0) / 2.0)
         )
 
         # Net Radiation - ASCE-EWRI Task Committee Report,
