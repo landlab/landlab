@@ -1,0 +1,2 @@
+Fixed `KinematicWaveRengers.run_one_step` raising an `AttributeError`
+when a Python float time step was shorter than the internal time step.
