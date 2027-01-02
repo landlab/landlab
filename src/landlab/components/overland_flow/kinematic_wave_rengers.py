@@ -221,7 +221,9 @@ class KinematicWaveRengers(Component):
 
         Parameters
         ----------
-        rain_intensity : float or ndarray
+        dt : float
+            Duration of the step [s]. This can be shorter than ``dt_max``.
+        rainfall_intensity : float or ndarray
             The rainfall intensity [m/s] across the grid (water input rate at each
             node).
         update_topography : bool
@@ -231,6 +233,22 @@ class KinematicWaveRengers(Component):
             component could allow creation of small amounts of water mass.
             Set to true to track this mass, and use the :func:`water_balance`
             property to investigate its evolution through time.
+
+        Examples
+        --------
+        On a uniform slope with uniform initial depth, the fluxes balance
+        at the center node during the first substep. Only rain adds water.
+
+        >>> from landlab import RasterModelGrid
+        >>> from landlab.components import KinematicWaveRengers
+        >>> grid = RasterModelGrid((5, 5), xy_spacing=10.0)
+        >>> _ = grid.add_field("topographic__elevation", 0.05 * grid.node_x, at="node")
+        >>> depth = grid.add_zeros("surface_water__depth", at="node")
+        >>> depth.fill(0.002)
+        >>> flow = KinematicWaveRengers(grid, dt_max=0.3)
+        >>> flow.run_one_step(0.1, rainfall_intensity=1.0e-5)
+        >>> round(float(depth[12]), 9)
+        0.002001
         """
         elapsed_time_in_dt = 0.0  # this is only since the start of the timestep
         active = self._active
@@ -243,8 +261,8 @@ class KinematicWaveRengers(Component):
                 update_topography, track_min_depth
             )
             remaining_dt = dt - elapsed_time_in_dt
-            # now reduce timestep is needed if limited by total tstep length
-            internal_dt = min(internal_dt, remaining_dt).clip(0.0)
+            # The remaining time can be a Python float or a NumPy scalar.
+            internal_dt = max(min(internal_dt, remaining_dt), 0.0)
             # this section uses our final-array-val-is-zero trick
             _qx_left = self._qx[self._neighbors[:, 2]].clip(min=0.0)
             _qx_right = self._qx[self._neighbors[:, 0]].clip(max=0.0)
