@@ -162,7 +162,6 @@ class KinematicWaveRengers(Component):
             raise ValueError("KinematicWaveRengers: dt must be > 0.0")
 
         active = np.nonzero(self.grid.status_at_node != self.grid.BC_NODE_IS_CLOSED)
-        self._h = self.grid.at_node["surface_water__depth"]
         self._active = active
         self._hc = critical_flow_depth
         self._n = mannings_n
@@ -170,7 +169,6 @@ class KinematicWaveRengers(Component):
 
         self._dt_max = dt_max
         self._min_surface_water_depth = min_surface_water_depth
-        self._active_depths = self.grid.at_node["surface_water__depth"][active]
         all_grads = self.grid.calc_grad_at_link("topographic__elevation")
         hoz_grads = self.grid.map_mean_of_horizontal_active_links_to_node(all_grads)
         vert_grads = self.grid.map_mean_of_vertical_active_links_to_node(all_grads)
@@ -209,6 +207,11 @@ class KinematicWaveRengers(Component):
 
         # create outputs
         self.initialize_output_fields()
+
+    @property
+    def _h(self):
+        """Return the current water depth, even if the field was replaced."""
+        return self.grid.at_node["surface_water__depth"]
 
     def run_one_step(
         self,

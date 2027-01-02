@@ -1,0 +1,2 @@
+Fixed `KinematicWaveRengers` to read and update the current
+`surface_water__depth` field when it is replaced between steps.
